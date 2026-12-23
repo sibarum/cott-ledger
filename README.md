@@ -51,8 +51,9 @@ all good entries.
   names the ones that clash, none of which can be left out.
 
 * `Debts`: not a reading of entries, but a small model beside them. Nodes are owed something or have some to spare, and it moves along
-  plain links. A flow is taken apart into what *settles* (it runs downhill between heights) and what *circles* (it leaves every
+  links, which may flip its sign or multiply it. A flow is taken apart into what *settles* (it runs downhill between heights) and what *circles* (it leaves every
   node as it was). A flow is also the record of the move, so running it back undoes it.
+  It cannot hold how often something went round, so a parcel keeps that count.
 
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
@@ -100,6 +101,9 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | `x + 1 = x` as a flow round its loop | all of it circles |
 | 1 to spare and 1 owed on a triangle | `2/3` goes straight and `1/3` the long way |
 | the same sent straight, in one piece | what settles is the same, and `1/3` circles |
+| a lone 1 on a loop that flips, as `x = 1 - x` | settles by halves; whole, it only turns over, and needs a counter |
+| whole amounts, on random links that are plain or flip | with a loop that flips, all goes but odd or even; with none, the whole total stays |
+| a lone 1 on a loop that multiplies by `g` | sending `1/(1 - g)` settles it, and the ledger finds the same for `x = 1 + g * x`; at `g = 1` nothing fits |
 | random flows on random links | split in one way, the two parts perpendicular |
 | `1/0` and `0/0` | nothing fits; nothing is ruled out |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
