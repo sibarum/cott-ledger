@@ -126,10 +126,12 @@ class LoopsTest {
 
     @Test
     void halfATurnHasNoShortWay() {
-        int back = l.whole(-1);
-        int[] links = ring(back, back);
+        int[] links = ring(l.whole(-1), l.whole(-1));
         assertEquals(Answer.of(Set.of(-1, 0, 1)), loops.turns(Loops.forward(links)));
         assertEquals(Answer.of(Set.of(true, false)), loops.fits(2));
+        // The same step twice goes the same way twice, so then it cannot cancel.
+        int back = l.whole(-1);
+        assertEquals(Answer.of(Set.of(-1, 1)), loops.turns(Loops.forward(ring(back, back))));
         // There and back by one link is still nothing, whichever way it went.
         settled(0, loops.turns(List.of(new Loops.Move(links[0], true), new Loops.Move(links[0], false))));
     }

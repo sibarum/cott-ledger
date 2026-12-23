@@ -40,6 +40,12 @@ all good entries.
   passes the start. There are no angles, and `NoAnglesTest` keeps it so. Which side of the pair is the unit is chosen by
   whoever reads; the other side gives the opposite count.
 
+* `CoupledLoops`: reads links by two pairs at once, where the order of steps matters. `couple(a, b, sum)` says how the pairs
+  stand to each other: `a * b` is itself a side of a pair with that sum. A step and its negative are one orientation, so a
+  loop that comes back is either undone or twisted, and there is no further count.
+
+  A step is one entry. Links that share it go the same way, even where the way is not decided.
+
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
 
@@ -72,7 +78,11 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | the same with any one link left out | labels exist for all of them |
 | a loop beside zero | no turns; labels exist for all of them |
 | three quarter turns in a ring | nothing fits: a contradiction, not a twist |
-| two half turns in a ring | `-1`, `0` or `1`, since half a turn has no short way |
+| two separate half turns in a ring | `-1`, `0` or `1`, since half a turn has no short way; if both are the same step, `-1` or `1` |
+| two coupled pairs, once round | a twist; twice round is none, and can be undone through loops that all close |
+| a square of half turns `a`, `b`, back `a`, back `b` | a twist, though which way each half turn goes is not settled |
+| the same square by one pair | no twist |
+| the same square with four unrelated half turns | either |
 | random loops of links | agrees with counting quadrants, and with trying every choice of square roots |
 | `1/0` and `0/0` | nothing fits; nothing is ruled out |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
@@ -92,7 +102,8 @@ are for reading only and never decide anything.
 * **Self-definitions up to degree two.** A cubic, or unknowns defined through each other, is "not settled".
 * **A zero that depends on the choice of sides** cannot be divided by, even for the choices where it is not zero. That is
   "not settled" too.
-* **Links use one pair, and it commutes.** If their directions agree, the nodes could always be given values, so a twist here is
+* **Only `CoupledLoops` keeps the order of `*`.** The other readings take every two pairs to commute, coupled or not.
+* **Links read by one pair say no more than values.** If their directions agree, the nodes could always be given values, so a twist here is
   only ever the winding round zero. Links and values are not checked against each other.
 * **No search.** Entries are worked out by one fixed method. Finding a short path between entries is not attempted, and an
   answer does not yet list the entries it relied on.

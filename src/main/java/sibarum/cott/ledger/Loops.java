@@ -1,14 +1,11 @@
 package sibarum.cott.ledger;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
- * The reading of links by themselves. It never asks what the nodes come to: a link says how one direction stands to
+ * The reading of links by one pair. It never asks what the nodes come to: a link says how one direction stands to
  * another, and this asks whether the links agree round their loops.
  *
  * <p>A direction is an unreduced pair {@code q + p * unit}. The unit is a side of an opened pair, chosen by whoever
@@ -17,13 +14,10 @@ import java.util.Set;
  *
  * <p>A step goes the short way. Exactly half a turn has no short way, so both ways are left possible.
  */
-public final class Loops {
+public final class Loops extends LinkReading<Loops.Place> {
 
     /** One link of a path, followed as written or backwards. */
     public record Move(int link, boolean forward) {}
-
-    /** More links than this that turn by exactly half are reported as not settled. */
-    static final int MAX_HALVES = 12;
 
     private static final Set<Boolean> EITHER = Set.of(true, false);
 
@@ -31,40 +25,19 @@ public final class Loops {
     private record Direction(Rational q, Rational p) {}
 
     /** A direction, and how often the start was passed on the way to it. */
-    private record Place(Direction direction, int passes) {}
+    record Place(Direction direction, int passes) {}
 
-    private static final Place START = new Place(new Direction(Rational.ONE, Rational.ZERO), 0);
-
-    private static final class NotSettled extends Exception {
-        private static final long serialVersionUID = 1L;
-
-        NotSettled(String why) {
-            super(why);
-        }
-    }
-
-    /** A step that no turning can make. */
-    private static final class Impossible extends Exception {
-        private static final long serialVersionUID = 1L;
-    }
-
-    private interface Question<T> {
-        /** Null if the links contradict each other. {@code halves} says which way each half turn goes. */
-        T answer(Map<Integer, Boolean> halves) throws NotSettled, Impossible;
-    }
-
-    private final Ledger ledger;
     private final int unit;
     private final Algebra algebra;
 
     /** {@code unit} is an entry that comes to a side of an opened pair with fractions for its sum and product. */
     public Loops(Ledger ledger, int unit) {
-        this.ledger = ledger;
+        super(ledger);
         this.unit = unit;
         this.algebra = new Algebra(ledger);
     }
 
-    /** Follows moves with nothing between them. The moves of a loop end where they began. */
+    /** These links in turn, each as written. */
     public static List<Move> forward(int... links) {
         List<Move> out = new ArrayList<>();
         for (int link : links) {
@@ -78,18 +51,9 @@ public final class Loops {
      * between its links. Any count but zero is a twist: every link is good, and the loop still does not undo itself.
      */
     public Answer<Integer> turns(List<Move> loop) {
-        List<Ledger.Link> links = ledger.links();
-        for (int i = 0; i < loop.size(); i++) {
-            if (end(links, loop.get(i)) != start(links, loop.get((i + 1) % loop.size()))) {
-                throw new IllegalArgumentException("the moves do not make a loop");
-            }
-        }
-        return ask(Set.of(), loop.stream().map(Move::link).toList(), halves -> {
-            Place at = START;
-            for (Move m : loop) {
-                at = move(at, m, halves);
-            }
-            return faces(at.direction(), START.direction()) ? at.passes() : null;
+        return ask(Set.of(), linksOf(loop), ways -> {
+            Place end = round(loop, ways);
+            return end == null ? null : end.passes();
         });
     }
 
@@ -103,91 +67,35 @@ public final class Loops {
         if (sheets < 0) {
             throw new IllegalArgumentException("sheets cannot be negative");
         }
-        List<Ledger.Link> links = ledger.links();
-        List<Integer> all = new ArrayList<>();
-        for (int i = 0; i < links.size(); i++) {
-            all.add(i);
-        }
-        return ask(EITHER, all, halves -> {
-            Map<Integer, Place> places = place(links, halves);
-            boolean fits = true;
-            for (int i = 0; i < links.size(); i++) {
-                Place reached = move(places.get(links.get(i).from()), new Move(i, true), halves);
-                Place there = places.get(links.get(i).to());
-                if (!faces(reached.direction(), there.direction())) {
-                    return null;
-                }
-                int extra = reached.passes() - there.passes();
-                fits &= sheets == 0 ? extra == 0 : extra % sheets == 0;
-            }
-            return fits;
-        });
-    }
-
-    /** Gives each node the place found by the first path that reaches it. */
-    private Map<Integer, Place> place(List<Ledger.Link> links, Map<Integer, Boolean> halves)
-            throws NotSettled, Impossible {
-        Map<Integer, Place> places = new HashMap<>();
-        for (Ledger.Link first : links) {
-            places.putIfAbsent(first.from(), START);
-            for (boolean grew = true; grew;) {
-                grew = false;
-                for (int i = 0; i < links.size(); i++) {
-                    Ledger.Link l = links.get(i);
-                    if (places.containsKey(l.from()) != places.containsKey(l.to())) {
-                        boolean forward = places.containsKey(l.from());
-                        Place from = places.get(forward ? l.from() : l.to());
-                        places.put(forward ? l.to() : l.from(), move(from, new Move(i, forward), halves));
-                        grew = true;
-                    }
-                }
-            }
-        }
-        return places;
-    }
-
-    /** Asks once for each way the half turns could go, all together, and keeps what is possible. */
-    private <T> Answer<T> ask(Set<T> all, List<Integer> used, Question<T> question) {
-        try {
-            List<Integer> halves = new ArrayList<>();
-            for (int link : new HashSet<>(used)) {
-                Direction d = step(link);
-                if (d.p().isZero() && d.q().signum() < 0) {
-                    halves.add(link);
-                }
-            }
-            if (halves.size() > MAX_HALVES) {
-                throw new NotSettled(halves.size() + " half turns in one question; the limit is " + MAX_HALVES);
-            }
-            Set<T> possible = new HashSet<>();
-            for (int bits = 0; bits < 1 << halves.size(); bits++) {
-                Map<Integer, Boolean> ways = new HashMap<>();
-                for (int i = 0; i < halves.size(); i++) {
-                    ways.put(halves.get(i), (bits >> i & 1) == 1);
-                }
-                T answer = question.answer(ways);
-                if (answer != null) {
-                    possible.add(answer);
-                }
-            }
-            return Answer.of(possible);
-        } catch (Impossible e) {
-            return Answer.of(Set.of());
-        } catch (NotSettled | Algebra.TooLarge e) {
-            return Answer.unsettled(all, e.getMessage());
-        }
+        return ask(EITHER, allLinks(), ways -> label(ways, (reached, there) -> {
+            int extra = reached.passes() - there.passes();
+            return sheets == 0 ? extra == 0 : extra % sheets == 0;
+        }));
     }
 
     // ---- turning ----
 
-    private Place move(Place at, Move m, Map<Integer, Boolean> halves) throws NotSettled, Impossible {
-        Direction by = step(m.link());
-        if (!m.forward()) {
-            by = mirror(by);
-        }
+    @Override
+    Place start() {
+        return new Place(new Direction(Rational.ONE, Rational.ZERO), 0);
+    }
+
+    @Override
+    boolean meet(Place x, Place y) {
+        return faces(x.direction(), y.direction());
+    }
+
+    @Override
+    boolean undecided(int step) throws NotSettled, Impossible {
+        Direction d = step(step);
+        return d.p().isZero() && d.q().signum() < 0;
+    }
+
+    @Override
+    Place turn(Place at, int step, boolean forward, Boolean way) throws NotSettled, Impossible {
+        Direction by = forward ? step(step) : mirror(step(step));
         Direction to = times(at.direction(), by);
-        Boolean ahead = halves.get(m.link());
-        int passed = ahead == null ? passed(at.direction(), to) : passedHalf(at.direction(), ahead == m.forward());
+        int passed = way == null ? passed(at.direction(), to) : passedHalf(at.direction(), way == forward);
         return new Place(to, at.passes() + passed);
     }
 
@@ -228,7 +136,7 @@ public final class Loops {
     }
 
     private Rule rule() throws NotSettled {
-        Form u = exact(unit);
+        Form u = exact(algebra, unit);
         Form square = algebra.times(u, u);
         int side = side();
         Rational sum = coefficient(square, side).over(coefficient(u, side));
@@ -240,16 +148,16 @@ public final class Loops {
     }
 
     private int side() throws NotSettled {
-        Form u = exact(unit);
+        Form u = exact(algebra, unit);
         if (u.sides().size() != 1) {
             throw new NotSettled("the unit has to rest on exactly one pair");
         }
         return u.sides().first();
     }
 
-    private Direction step(int link) throws NotSettled, Impossible {
-        Form f = exact(ledger.links().get(link).step());
-        Form u = exact(unit);
+    private Direction step(int step) throws NotSettled, Impossible {
+        Form f = exact(algebra, step);
+        Form u = exact(algebra, unit);
         int side = side();
         Rational p = coefficient(f, side).over(coefficient(u, side));
         Form rest = f.minus(u.scale(p));
@@ -274,22 +182,5 @@ public final class Loops {
 
     private static Rational coefficient(Form f, int side) {
         return f.terms().getOrDefault(List.of(side), Rational.ZERO);
-    }
-
-    private Form exact(int id) throws NotSettled {
-        return switch (algebra.meaning(id)) {
-            case Meaning.Exact e -> e.form();
-            case Meaning.Nothing _ -> throw new NotSettled("nothing fits #" + id);
-            case Meaning.Anything _ -> throw new NotSettled("#" + id + " could be anything");
-            case Meaning.Unsettled u -> throw new NotSettled(u.why());
-        };
-    }
-
-    private static int start(List<Ledger.Link> links, Move m) {
-        return m.forward() ? links.get(m.link()).from() : links.get(m.link()).to();
-    }
-
-    private static int end(List<Ledger.Link> links, Move m) {
-        return m.forward() ? links.get(m.link()).to() : links.get(m.link()).from();
     }
 }

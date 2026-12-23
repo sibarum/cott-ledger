@@ -24,10 +24,17 @@ public final class Ledger {
      */
     public record Link(int from, int to, int step) {}
 
+    /**
+     * How two opened pairs stand to each other: {@code first * second} is itself a side of a pair with this sum. Its product is
+     * already fixed. Unless the pairs are coupled so that they commute, the order of {@code *} matters.
+     */
+    public record Coupling(int first, int second, int sum) {}
+
     private final List<Entry> entries = new ArrayList<>();
     private final Map<Integer, Integer> definitions = new HashMap<>();
     private final List<Settlement> settlements = new ArrayList<>();
     private final List<Link> links = new ArrayList<>();
+    private final List<Coupling> couplings = new ArrayList<>();
 
     public int whole(long value) {
         return whole(BigInteger.valueOf(value));
@@ -113,6 +120,20 @@ public int power(int base, int exponent) {
 
     public List<Link> links() {
         return List.copyOf(links);
+    }
+
+    /** Couples two opened pairs, by one side of each. Only {@link CoupledLoops} reads it. */
+    public Coupling couple(int first, int second, int sum) {
+        if (!(entry(first) instanceof Entry.Opened a) || !(entry(second) instanceof Entry.Opened b) || a.pair() == b.pair()) {
+            throw new IllegalArgumentException("a coupling needs a side from each of two opened pairs");
+        }
+        Coupling c = new Coupling(first, second, check(sum));
+        couplings.add(c);
+        return c;
+    }
+
+    public List<Coupling> couplings() {
+        return List.copyOf(couplings);
     }
 
     /** Only a reading may record one, after finding it possible. */
