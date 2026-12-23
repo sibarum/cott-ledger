@@ -1,7 +1,7 @@
 # COTT ledger
 
 A ledger of mathematical expressions, kept exactly as written, with exact readings on top. It is a first version, made to
-test some of the [hypotheses](../cott-lean/Distinctions/docs/hypotheses.md) in `cott-lean`: H1, H2, H4, H5 and H8.
+test some of the [hypotheses](../cott-lean/Distinctions/docs/hypotheses.md) in `cott-lean`: H1, H2, H4, H5, H7 and H8.
 
 ## The idea
 
@@ -32,6 +32,14 @@ all good entries.
   out common divisors, so nothing has to be factored into primes. If the numbers differ on such bases, the values differ,
   and bounds on logarithms then give the order.
 
+* `Loops`: reads **links** and nothing else. `link(from, to, step)` says that turning by `step` from the direction of one node
+  gives the direction of the next. The nodes may be unknowns with no value. Going round a loop, the links either contradict
+  each other, or agree and undo themselves, or agree and leave a whole number of full turns, which is a twist.
+
+  A direction is an unreduced pair, turning is multiplication, and full turns are counted by the signs of the pair as it
+  passes the start. There are no angles, and `NoAnglesTest` keeps it so. Which side of the pair is the unit is chosen by
+  whoever reads; the other side gives the opposite count.
+
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
 
@@ -60,6 +68,12 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | `√2 * √3` with both positive, against `6^(1/2)` | same |
 | `2^√2 * 2^(3 - √2)` against `2^3` | same, though neither power can be worked out by itself |
 | `2^3 / 2^3` | its number is kept as `3 - 3` |
+| four links of a quarter turn, round zero | one turn; labels for directions exist, for square roots and logarithms not |
+| the same with any one link left out | labels exist for all of them |
+| a loop beside zero | no turns; labels exist for all of them |
+| three quarter turns in a ring | nothing fits: a contradiction, not a twist |
+| two half turns in a ring | `-1`, `0` or `1`, since half a turn has no short way |
+| random loops of links | agrees with counting quadrants, and with trying every choice of square roots |
 | `1/0` and `0/0` | nothing fits; nothing is ruled out |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
 
@@ -78,6 +92,8 @@ are for reading only and never decide anything.
 * **Self-definitions up to degree two.** A cubic, or unknowns defined through each other, is "not settled".
 * **A zero that depends on the choice of sides** cannot be divided by, even for the choices where it is not zero. That is
   "not settled" too.
+* **Links use one pair, and it commutes.** If their directions agree, the nodes could always be given values, so a twist here is
+  only ever the winding round zero. Links and values are not checked against each other.
 * **No search.** Entries are worked out by one fixed method. Finding a short path between entries is not attempted, and an
   answer does not yet list the entries it relied on.
 

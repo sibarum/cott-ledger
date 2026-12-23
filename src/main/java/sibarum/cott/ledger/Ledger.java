@@ -19,9 +19,15 @@ public final class Ledger {
     /** A measurement that was made: {@code left} stands to {@code right} as {@code order}. */
     public record Settlement(int left, Order order, int right) {}
 
+    /**
+     * Turning by {@code step} from the direction of {@code from} gives the direction of {@code to}. Neither end needs a value.
+     */
+    public record Link(int from, int to, int step) {}
+
     private final List<Entry> entries = new ArrayList<>();
     private final Map<Integer, Integer> definitions = new HashMap<>();
     private final List<Settlement> settlements = new ArrayList<>();
+    private final List<Link> links = new ArrayList<>();
 
     public int whole(long value) {
         return whole(BigInteger.valueOf(value));
@@ -97,6 +103,16 @@ public int power(int base, int exponent) {
 
     public List<Settlement> settlements() {
         return List.copyOf(settlements);
+    }
+
+    /** Writes a link and gives its place in {@link #links}. Whether links agree with each other is left to {@link Loops}. */
+    public int link(int from, int to, int step) {
+        links.add(new Link(check(from), check(to), check(step)));
+        return links.size() - 1;
+    }
+
+    public List<Link> links() {
+        return List.copyOf(links);
     }
 
     /** Only a reading may record one, after finding it possible. */
