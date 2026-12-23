@@ -51,7 +51,7 @@ public final class Loops extends LinkReading<Loops.Place> {
      * between its links. Any count but zero is a twist: every link is good, and the loop still does not undo itself.
      */
     public Answer<Integer> turns(List<Move> loop) {
-        return ask(Set.of(), linksOf(loop), ways -> {
+        return ask(Set.of(), linksOf(ledger, loop), ways -> {
             Place end = round(loop, ways);
             return end == null ? null : end.passes();
         });

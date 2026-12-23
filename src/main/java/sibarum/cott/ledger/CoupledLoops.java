@@ -31,7 +31,7 @@ public final class CoupledLoops extends LinkReading<Coupled.Value> {
 
     /** Whether a loop ends twisted. Nothing fits if it does not come back to its orientation. */
     public Answer<Boolean> twisted(java.util.List<Loops.Move> loop) {
-        return ask(EITHER, linksOf(loop), ways -> {
+        return ask(EITHER, linksOf(ledger, loop), ways -> {
             Coupled.Value end = round(loop, ways);
             return end == null ? null : end.w().signum() < 0;
         });

@@ -46,6 +46,14 @@ all good entries.
 
   A step is one entry. Links that share it go the same way, even where the way is not decided.
 
+* `Together`: asks whether steps can all have values at once, with coupled systems side by side. A value for a step is one
+  side of the step's own pair, as a number. Each loop holds only steps that commute. When loops cannot be met together it
+  names the ones that clash, none of which can be left out.
+
+* `Debts`: not a reading of entries, but a small model beside them. Nodes are owed something or have some to spare, and it moves along
+  plain links. A flow is taken apart into what *settles* (it runs downhill between heights) and what *circles* (it leaves every
+  node as it was). A flow is also the record of the move, so running it back undoes it.
+
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
 
@@ -83,7 +91,16 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | a square of half turns `a`, `b`, back `a`, back `b` | a twist, though which way each half turn goes is not settled |
 | the same square by one pair | no twist |
 | the same square with four unrelated half turns | either |
+| the magic square: nine steps, six loops, two coupled systems | each loop can be given values, and so can any five; all six cannot |
+| all sets of the fifteen such loops | none of five or fewer clash, and exactly ten sets of six do |
+| the star of three systems: ten steps, five loops | all five clash |
+| loops in one coupled system | always have values |
 | random loops of links | agrees with counting quadrants, and with trying every choice of square roots |
+| `2 + 2 = 5 = 3 + 3` as a debt and a spare, linked | all of it settles, and the flow brings both back |
+| `x + 1 = x` as a flow round its loop | all of it circles |
+| 1 to spare and 1 owed on a triangle | `2/3` goes straight and `1/3` the long way |
+| the same sent straight, in one piece | what settles is the same, and `1/3` circles |
+| random flows on random links | split in one way, the two parts perpendicular |
 | `1/0` and `0/0` | nothing fits; nothing is ruled out |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
 
@@ -102,9 +119,10 @@ are for reading only and never decide anything.
 * **Self-definitions up to degree two.** A cubic, or unknowns defined through each other, is "not settled".
 * **A zero that depends on the choice of sides** cannot be divided by, even for the choices where it is not zero. That is
   "not settled" too.
-* **Only `CoupledLoops` keeps the order of `*`.** The other readings take every two pairs to commute, coupled or not.
+* **Only `CoupledLoops` and `Together` keep the order of `*`.** The other readings take every two pairs to commute, coupled or not.
 * **Links read by one pair say no more than values.** If their directions agree, the nodes could always be given values, so a twist here is
   only ever the winding round zero. Links and values are not checked against each other.
+* **`Together` needs steps whose square is a fraction**, and works out no probabilities.
 * **No search.** Entries are worked out by one fixed method. Finding a short path between entries is not attempted, and an
   answer does not yet list the entries it relied on.
 

@@ -65,7 +65,7 @@ abstract class LinkReading<P> {
         return meet(at, start()) ? at : null;
     }
 
-    final List<Integer> linksOf(List<Loops.Move> loop) {
+    static List<Integer> linksOf(Ledger ledger, List<Loops.Move> loop) {
         List<Ledger.Link> links = ledger.links();
         for (int i = 0; i < loop.size(); i++) {
             Loops.Move here = loop.get(i);
