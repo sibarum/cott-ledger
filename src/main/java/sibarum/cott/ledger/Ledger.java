@@ -1,0 +1,118 @@
+package sibarum.cott.ledger;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+
+/**
+ * Entries and what has been settled between them. It only grows. Nothing here simplifies, compares or approximates, and
+ * writing an entry does not claim that anything fits it. That is left to a reading.
+ */
+public final class Ledger {
+
+    /** The two sides of an opened pair, by id. */
+    public record Pair(int first, int second) {}
+
+    /** A measurement that was made: {@code left} stands to {@code right} as {@code order}. */
+    public record Settlement(int left, Order order, int right) {}
+
+    private final List<Entry> entries = new ArrayList<>();
+    private final Map<Integer, Integer> definitions = new HashMap<>();
+    private final List<Settlement> settlements = new ArrayList<>();
+
+    public int whole(long value) {
+        return whole(BigInteger.valueOf(value));
+    }
+
+    public int whole(BigInteger value) {
+        return write(new Entry.Whole(value));
+    }
+
+    public int add(int left, int right) {
+        return write(new Entry.Closed(Op.ADD, check(left), check(right)));
+    }
+
+    public int multiply(int left, int right) {
+        return write(new Entry.Closed(Op.MUL, check(left), check(right)));
+    }
+
+    /** {@code total - side}, as the completion it is. */
+    public int subtract(int total, int side) {
+        return write(new Entry.Completed(Op.ADD, check(total), check(side)));
+    }
+
+    /** {@code total / side}, as the completion it is. {@code side} may be zero. */
+    public int divide(int total, int side) {
+        return write(new Entry.Completed(Op.MUL, check(total), check(side)));
+    }
+
+/** {@code number} acting on {@code value}, where values are joined by {@code join}. */
+public int act(Op join, int number, int value) {
+    return write(new Entry.Acted(join, check(number), check(value)));
+}
+
+/** {@code base ^ exponent}. */
+public int power(int base, int exponent) {
+    return act(Op.MUL, exponent, base);
+}
+
+/** Two sides that close to {@code sum} and {@code product}. Opening twice gives two unrelated pairs. */
+    public Pair open(int sum, int product) {
+        check(sum);
+        check(product);
+        int id = entries.size();
+        return new Pair(write(new Entry.Opened(sum, product, id, true)), write(new Entry.Opened(sum, product, id, false)));
+    }
+
+    /** An entry to be defined later, so that a definition can mention it. */
+    public int unknown() {
+        return write(new Entry.Unknown());
+    }
+
+    public void define(int unknown, int definition) {
+        if (!(entry(unknown) instanceof Entry.Unknown)) {
+            throw new IllegalArgumentException("#" + unknown + " is not an unknown");
+        }
+        check(definition);
+        if (definitions.putIfAbsent(unknown, definition) != null) {
+            throw new IllegalStateException("#" + unknown + " is already defined");
+        }
+    }
+
+    public Entry entry(int id) {
+        return entries.get(check(id));
+    }
+
+    public OptionalInt definition(int unknown) {
+        Integer d = definitions.get(unknown);
+        return d == null ? OptionalInt.empty() : OptionalInt.of(d);
+    }
+
+    public int size() {
+        return entries.size();
+    }
+
+    public List<Settlement> settlements() {
+        return List.copyOf(settlements);
+    }
+
+    /** Only a reading may record one, after finding it possible. */
+    void record(Settlement s) {
+        settlements.add(s);
+    }
+
+    private int write(Entry e) {
+        entries.add(e);
+        return entries.size() - 1;
+    }
+
+    private int check(int id) {
+        if (id < 0 || id >= entries.size()) {
+            throw new IllegalArgumentException("no entry #" + id);
+        }
+        return id;
+    }
+}

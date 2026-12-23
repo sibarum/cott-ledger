@@ -1,0 +1,86 @@
+# COTT ledger
+
+A ledger of mathematical expressions, kept exactly as written, with exact readings on top. It is a first version, made to
+test some of the [hypotheses](../cott-lean/Distinctions/docs/hypotheses.md) in `cott-lean`: H1, H2, H4, H5 and H8.
+
+## The idea
+
+**The ledger** (`Ledger`, `Entry`) only grows. An entry says how a value is asked for, never what it is:
+
+| entry | known | asked for |
+|---|---|---|
+| whole number | | |
+| closed | both sides | `a + b` or `a * b` |
+| completed | a closing and one side | the other side: subtraction and division |
+| opened | both closings | the two sides of a pair |
+| acting | a number and a value | that many of the value joined: `number * value` by `+`, `value ^ number` by `*` |
+| unknown | its own definition, which may mention it | whatever fits |
+
+It simplifies nothing, and writing an entry does not claim that anything fits it. `x - x`, `1/0` and `x = x + 1` are
+all good entries.
+
+**A reading** says what entries come to:
+
+* `NewPairs`: every opened pair is new. No side is told from its partner.
+* `Reals`: every side is a real number. The two sides are fixed but not which is which, so an answer is the set of
+  possibilities *not ruled out yet*. `settle` makes a measurement, and what rests on the same pairs then agrees with it.
+* `Counts`: an entry is so many of each of several bases. A question about values that join becomes a question about the
+  numbers acting on the bases, one level down. The same code does `3 * x + 4 * x` and `2^3 * 2^4`: each is `3 + 4` of its base, written as
+  an entry. So dividing by a base and taking a logarithm to it are one question.
+
+  The bases come from the question. By `*` they are whole numbers that share no factor with each other, found by taking
+  out common divisors, so nothing has to be factored into primes. If the numbers differ on such bases, the values differ,
+  and bounds on logarithms then give the order.
+
+In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
+`a * a = s * a - p`. No unit has a name, in the code or in the ledger.
+
+```java
+Ledger l = new Ledger();
+int x = l.unknown();
+l.define(x, l.divide(l.whole(-1), x));                            // x = -1/x
+
+new Reals(l).compare(x, l.whole(0)).nothingFits();                // true
+new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: true
+```
+
+## What the tests show
+
+| question | answer |
+|---|---|
+| `x - x` | kept as written; reads as `0` |
+| `x = -1/x` | no real number fits; with new pairs, `x * x = -1` |
+| `x = 1 + 1/x` | `1.618...` or `-0.618...` |
+| `x = x + 1` | nothing fits, and unrelated answers do not change |
+| `√10` against `√2 + √3` | greater, exactly |
+| `√2 * √3` against a separate `√6` | same or opposite, until one is settled |
+| `2^3 * 2^4` against `2^7` | same, by `3 + 4` against `7`; nothing is multiplied out |
+| `2^3 * 3^4` against `648` | same: `3` of `2` and `4` of `3` |
+| `2^125743` against `3^79335` | told exactly, by bounds on logarithms |
+| `√2 * √3` with both positive, against `6^(1/2)` | same |
+| `2^√2 * 2^(3 - √2)` against `2^3` | same, though neither power can be worked out by itself |
+| `2^3 / 2^3` | its number is kept as `3 - 3` |
+| `1/0` and `0/0` | nothing fits; nothing is ruled out |
+| exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
+
+Comparison in `Reals` is exact. Bounds are narrowed until they exclude zero, or fall inside the smallest gap the values allow. Digits
+are for reading only and never decide anything.
+
+## Limits
+
+* **Ordinary arithmetic only.** `x - x` reads as `0`. COTT's own reading, where it leaves `0·x`, is not written.
+* **Powers need a positive base** in `Counts`, and the order of powers with exponents that are not fractions is told only
+  when every base leans the same way. `2^√2` against `3` is "not settled".
+* **A sum is one base to a product.** `2^√2 + 2^√2` is not seen as `2 * 2^√2` when asked by `*`. The two levels are not yet
+  combined in one question.
+* **Whole powers are multiplied out only up to `256`** in the other two readings.
+* **At most five independent pairs in one question** (`Algebra.MAX_PAIRS`). Past that the answer is "not settled".
+* **Self-definitions up to degree two.** A cubic, or unknowns defined through each other, is "not settled".
+* **A zero that depends on the choice of sides** cannot be divided by, even for the choices where it is not zero. That is
+  "not settled" too.
+* **No search.** Entries are worked out by one fixed method. Finding a short path between entries is not attempted, and an
+  answer does not yet list the entries it relied on.
+
+## Building
+
+`mvn test`. Java 25.

@@ -1,0 +1,448 @@
+package sibarum.cott.ledger;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Exact arithmetic with opened pairs. One rule does all the work: a side {@code a} of a pair with sum {@code s} and
+ * product {@code p} has {@code a * a = s * a - p}. No pair is treated specially and none has a name.
+ */
+final class Algebra {
+
+    /** More independent pairs than this in one question is reported as not settled. Work grows as a power of 2^n. */
+    static final int MAX_PAIRS = 5;
+
+    /** Larger powers than this are not multiplied out. */
+    static final int MAX_POWER = 256;
+
+    /** Thrown inside the algebra when a question involves too many pairs, and turned into an unsettled answer. */
+    static final class TooLarge extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        TooLarge(int pairs) {
+            super(pairs + " independent pairs in one question; the limit is " + MAX_PAIRS);
+        }
+    }
+
+    /** A pair in use, by the id of the side that stands for it. {@code rank} puts what it depends on before it. */
+    record Generator(int rank, Form sum, Form product) {}
+
+    private final Ledger ledger;
+    private final Map<Integer, Generator> generators = new LinkedHashMap<>();
+    private final Map<Integer, Meaning> known = new HashMap<>();
+    private final Set<Integer> inProgress = new HashSet<>();
+
+    Algebra(Ledger ledger) {
+        this.ledger = ledger;
+    }
+
+    Generator generator(int id) {
+        return generators.get(id);
+    }
+
+    // ---- what an entry comes to ----
+
+    Meaning meaning(int id) {
+        Meaning m = known.get(id);
+        if (m != null) {
+            return m;
+        }
+        if (!inProgress.add(id)) {
+            return new Meaning.Unsettled("#" + id + " is defined through other entries that depend on it");
+        }
+        try {
+            m = work(id);
+        } catch (TooLarge e) {
+            m = new Meaning.Unsettled(e.getMessage());
+        } finally {
+            inProgress.remove(id);
+        }
+        // An unsettled result may only reflect where the walk came from, or a definition still to be written.
+        if (!(m instanceof Meaning.Unsettled)) {
+            known.put(id, m);
+        }
+        return m;
+    }
+
+    private Meaning work(int id) {
+        return switch (ledger.entry(id)) {
+            case Entry.Whole w -> exact(Form.of(new Rational(w.value(), java.math.BigInteger.ONE)));
+            case Entry.Closed c -> both(meaning(c.left()), meaning(c.right()),
+                    (l, r) -> exact(c.op() == Op.ADD ? l.plus(r) : times(l, r)));
+            case Entry.Completed c -> {
+                Meaning total = meaning(c.total());
+                Meaning side = meaning(c.side());
+                if (c.op() == Op.ADD) {
+                    if (c.total() == c.side() && total instanceof Meaning.Anything) {
+                        yield exact(Form.ZERO);
+                    }
+                    yield both(total, side, (t, s) -> exact(t.minus(s)));
+                }
+                yield both(total, side, this::quotient);
+            }
+case Entry.Acted a -> both(meaning(a.number()), meaning(a.value()),
+        (n, v) -> a.join() == Op.ADD ? exact(times(n, v)) : power(v, n));
+case Entry.Opened o -> both(meaning(o.sum()), meaning(o.product()), (s, p) -> {
+                Form first = opened(o.pair(), s, p);
+                return exact(o.first() ? first : s.minus(first));
+            });
+            case Entry.Unknown _ -> {
+                OptionalInt definition = ledger.definition(id);
+                yield definition.isEmpty() ? new Meaning.Unsettled("#" + id + " has no definition yet")
+                        : solve(id, definition.getAsInt());
+            }
+        };
+    }
+
+    private interface Step {
+        Meaning apply(Form left, Form right);
+    }
+
+    private static Meaning both(Meaning left, Meaning right, Step step) {
+        if (left instanceof Meaning.Nothing || right instanceof Meaning.Nothing) {
+            return new Meaning.Nothing();
+        }
+        if (left instanceof Meaning.Unsettled u) {
+            return u;
+        }
+        if (right instanceof Meaning.Unsettled u) {
+            return u;
+        }
+        if (left instanceof Meaning.Exact l && right instanceof Meaning.Exact r) {
+            return step.apply(l.form(), r.form());
+        }
+        return new Meaning.Unsettled("it uses an entry that could be anything");
+    }
+
+    private static Meaning exact(Form f) {
+        return new Meaning.Exact(f);
+    }
+
+    private Form opened(int id, Form sum, Form product) {
+        generators.computeIfAbsent(id, _ -> new Generator(generators.size(), sum, product));
+        return Form.side(id);
+    }
+
+/** Worked out by repeated {@code *}, so only for whole exponents, and not for large ones. */
+private Meaning power(Form base, Form exponent) {
+    Rational n = exponent.constant();
+    if (!exponent.isRational() || !n.den().equals(java.math.BigInteger.ONE)
+            || n.abs().compareTo(Rational.of(MAX_POWER)) > 0) {
+        return new Meaning.Unsettled("only whole powers up to " + MAX_POWER + " are multiplied out");
+    }
+    Form out = Form.ONE;
+    for (int i = n.abs().num().intValue(); i > 0; i--) {
+        out = times(out, base);
+    }
+    return n.signum() < 0 ? quotient(Form.ONE, out) : exact(out);
+}
+
+/** What completes {@code side} to {@code total} by {@code *}. */
+    private Meaning quotient(Form total, Form side) {
+        if (side.isZero()) {
+            if (total.isZero()) {
+                return new Meaning.Anything();
+            }
+            return inverse(total).isPresent() ? new Meaning.Nothing()
+                    : new Meaning.Unsettled("zero divides something that may be zero");
+        }
+        return inverse(side).<Meaning>map(i -> exact(times(total, i)))
+                .orElseGet(() -> new Meaning.Unsettled("it divides by something that may be zero"));
+    }
+
+    // ---- entries that mention themselves ----
+
+    /** A fraction whose parts are polynomials in the unknown, lowest power first. */
+    private record Fraction(List<Form> top, List<Form> bottom) {}
+
+    private static final class CannotSolve extends Exception {
+        private static final long serialVersionUID = 1L;
+        private final transient Meaning meaning;
+
+        CannotSolve(Meaning meaning) {
+            this.meaning = meaning;
+        }
+    }
+
+    /**
+     * {@code x = f(x)} is cleared to a polynomial that must be zero. Of degree two it is a pair, opened like any other. Of
+     * degree one it is a value, and of degree zero either nothing fits or everything does.
+     */
+    private Meaning solve(int x, int definition) {
+        try {
+            Fraction f = fraction(definition, x);
+            List<Form> poly = trim(minus(times(List.of(Form.ZERO, Form.ONE), f.bottom()), f.top()));
+            Form root;
+            switch (poly.size()) {
+                case 0 -> {
+                    return trim(f.bottom()).size() == 1 ? new Meaning.Anything()
+                            : new Meaning.Unsettled("everything fits except where it divides by zero");
+                }
+                case 1 -> {
+                    return inverse(poly.getFirst()).isPresent() ? new Meaning.Nothing()
+                            : new Meaning.Unsettled("it fits only if something is zero, which is not settled");
+                }
+                case 2, 3 -> {
+                    Optional<Form> lead = inverse(poly.getLast());
+                    if (lead.isEmpty()) {
+                        return new Meaning.Unsettled("the leading part may be zero");
+                    }
+                    Form next = times(poly.get(poly.size() - 2), lead.get()).negate();
+                    root = poly.size() == 2 ? next : opened(x, next, times(poly.getFirst(), lead.get()));
+                }
+                default -> {
+                    return new Meaning.Unsettled("it has degree " + (poly.size() - 1) + "; only pairs can be opened");
+                }
+            }
+            Form bottom = Form.ZERO;
+            for (Form c : f.bottom().reversed()) {
+                bottom = times(bottom, root).plus(c);
+            }
+            return inverse(bottom).isPresent() ? exact(root)
+                    : new Meaning.Unsettled("what fits may divide by zero");
+        } catch (CannotSolve e) {
+            return e.meaning;
+        }
+    }
+
+    private Fraction fraction(int id, int x) throws CannotSolve {
+        if (id == x) {
+            return new Fraction(List.of(Form.ZERO, Form.ONE), List.of(Form.ONE));
+        }
+        if (!mentions(id, x, new HashSet<>())) {
+            Meaning m = meaning(id);
+            if (m instanceof Meaning.Exact e) {
+                return new Fraction(List.of(e.form()), List.of(Form.ONE));
+            }
+            throw new CannotSolve(m instanceof Meaning.Anything
+                    ? new Meaning.Unsettled("it uses an entry that could be anything") : m);
+        }
+        return switch (ledger.entry(id)) {
+            case Entry.Closed c -> {
+                Fraction l = fraction(c.left(), x);
+                Fraction r = fraction(c.right(), x);
+                yield c.op() == Op.ADD
+                        ? new Fraction(plus(times(l.top(), r.bottom()), times(r.top(), l.bottom())),
+                                times(l.bottom(), r.bottom()))
+                        : new Fraction(times(l.top(), r.top()), times(l.bottom(), r.bottom()));
+            }
+            case Entry.Completed c -> {
+                Fraction t = fraction(c.total(), x);
+                Fraction s = fraction(c.side(), x);
+                yield c.op() == Op.ADD
+                        ? new Fraction(minus(times(t.top(), s.bottom()), times(s.top(), t.bottom())),
+                                times(t.bottom(), s.bottom()))
+                        : new Fraction(times(t.top(), s.bottom()), times(t.bottom(), s.top()));
+            }
+            default -> throw new CannotSolve(new Meaning.Unsettled("#" + x + " runs through another pair or unknown"));
+        };
+    }
+
+    private boolean mentions(int id, int x, Set<Integer> seen) {
+        if (id == x) {
+            return true;
+        }
+        if (!seen.add(id)) {
+            return false;
+        }
+        return switch (ledger.entry(id)) {
+            case Entry.Whole _ -> false;
+            case Entry.Closed c -> mentions(c.left(), x, seen) || mentions(c.right(), x, seen);
+            case Entry.Completed c -> mentions(c.total(), x, seen) || mentions(c.side(), x, seen);
+            case Entry.Acted a -> mentions(a.number(), x, seen) || mentions(a.value(), x, seen);
+            case Entry.Opened o -> mentions(o.sum(), x, seen) || mentions(o.product(), x, seen);
+            case Entry.Unknown _ -> {
+                OptionalInt d = ledger.definition(id);
+                yield d.isPresent() && mentions(d.getAsInt(), x, seen);
+            }
+        };
+    }
+
+    private static List<Form> trim(List<Form> p) {
+        int n = p.size();
+        while (n > 0 && p.get(n - 1).isZero()) {
+            n--;
+        }
+        return p.subList(0, n);
+    }
+
+    private static List<Form> plus(List<Form> a, List<Form> b) {
+        List<Form> out = new ArrayList<>();
+        for (int i = 0; i < Math.max(a.size(), b.size()); i++) {
+            out.add((i < a.size() ? a.get(i) : Form.ZERO).plus(i < b.size() ? b.get(i) : Form.ZERO));
+        }
+        return out;
+    }
+
+    private static List<Form> minus(List<Form> a, List<Form> b) {
+        return plus(a, b.stream().map(Form::negate).toList());
+    }
+
+    private List<Form> times(List<Form> a, List<Form> b) {
+        List<Form> out = new ArrayList<>();
+        for (int i = 0; i < a.size() + b.size() - 1; i++) {
+            out.add(Form.ZERO);
+        }
+        for (int i = 0; i < a.size(); i++) {
+            for (int j = 0; j < b.size(); j++) {
+                out.set(i + j, out.get(i + j).plus(times(a.get(i), b.get(j))));
+            }
+        }
+        return out;
+    }
+
+    // ---- products ----
+
+    Form times(Form a, Form b) {
+        Form out = Form.ZERO;
+        for (var x : a.terms().entrySet()) {
+            for (var y : b.terms().entrySet()) {
+                out = out.plus(product(x.getKey(), y.getKey()).scale(x.getValue().times(y.getValue())));
+            }
+        }
+        return out;
+    }
+
+    private Form product(List<Integer> a, List<Integer> b) {
+        Integer twice = null;
+        for (Integer id : a) {
+            if (b.contains(id) && (twice == null || generators.get(id).rank() > generators.get(twice).rank())) {
+                twice = id;
+            }
+        }
+        if (twice == null) {
+            TreeSet<Integer> all = new TreeSet<>(a);
+            all.addAll(b);
+            return new Form(Map.of(List.copyOf(all), Rational.ONE));
+        }
+        Generator g = generators.get(twice);
+        Form square = times(g.sum(), Form.side(twice)).minus(g.product());
+        return times(product(without(a, twice), without(b, twice)), square);
+    }
+
+    private static List<Integer> without(List<Integer> ids, Integer id) {
+        return ids.stream().filter(i -> !i.equals(id)).toList();
+    }
+
+    // ---- questions about one form, over all choices of side at once ----
+
+    /** The pairs these ids rest on, each after what it depends on. */
+    List<Integer> support(Collection<Integer> ids) {
+        Set<Integer> all = new HashSet<>();
+        List<Integer> todo = new ArrayList<>(ids);
+        while (!todo.isEmpty()) {
+            Integer id = todo.removeLast();
+            if (all.add(id)) {
+                todo.addAll(generators.get(id).sum().sides());
+                todo.addAll(generators.get(id).product().sides());
+            }
+        }
+        if (all.size() > MAX_PAIRS) {
+            throw new TooLarge(all.size());
+        }
+        return all.stream().sorted(java.util.Comparator.comparingInt(i -> generators.get(i).rank())).toList();
+    }
+
+    /** Multiplying by {@code f}, as a square table over every product of the sides involved. */
+    private Rational[][] table(Form f) {
+        List<List<Integer>> basis = new ArrayList<>();
+        basis.add(List.of());
+        for (Integer id : support(f.sides())) {
+            for (List<Integer> b : List.copyOf(basis)) {
+                TreeSet<Integer> with = new TreeSet<>(b);
+                with.add(id);
+                basis.add(List.copyOf(with));
+            }
+        }
+        int n = basis.size();
+        Rational[][] t = new Rational[n][n];
+        for (int j = 0; j < n; j++) {
+            Form column = times(f, new Form(Map.of(basis.get(j), Rational.ONE)));
+            for (int i = 0; i < n; i++) {
+                t[i][j] = column.terms().getOrDefault(basis.get(i), Rational.ZERO);
+            }
+        }
+        return t;
+    }
+
+    /**
+     * The coefficients, lowest first, of the polynomial whose roots are the values of {@code f} under every choice of
+     * sides. By Faddeev and LeVerrier.
+     */
+    Rational[] values(Form f) {
+        Rational[][] a = table(f);
+        int n = a.length;
+        Rational[] c = new Rational[n + 1];
+        c[n] = Rational.ONE;
+        Rational[][] m = new Rational[n][n];
+        for (Rational[] row : m) {
+            java.util.Arrays.fill(row, Rational.ZERO);
+        }
+        for (int k = 1; k <= n; k++) {
+            m = multiply(a, m);
+            for (int i = 0; i < n; i++) {
+                m[i][i] = m[i][i].plus(c[n - k + 1]);
+            }
+            Rational trace = Rational.ZERO;
+            for (int i = 0; i < n; i++) {
+                for (int j = 0; j < n; j++) {
+                    trace = trace.plus(a[i][j].times(m[j][i]));
+                }
+            }
+            c[n - k] = trace.over(Rational.of(-k));
+        }
+        return c;
+    }
+
+    private static Rational[][] multiply(Rational[][] a, Rational[][] b) {
+        int n = a.length;
+        Rational[][] out = new Rational[n][n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                Rational sum = Rational.ZERO;
+                for (int k = 0; k < n; k++) {
+                    if (!a[i][k].isZero() && !b[k][j].isZero()) {
+                        sum = sum.plus(a[i][k].times(b[k][j]));
+                    }
+                }
+                out[i][j] = sum;
+            }
+        }
+        return out;
+    }
+
+    /** The product of the values of {@code f} under every choice of sides. It does not depend on which side is which. */
+    Rational size(Form f) {
+        Rational[] c = values(f);
+        return (c.length - 1) % 2 == 0 ? c[0] : c[0].negate();
+    }
+
+    /** The reciprocal, if {@code f} is zero under no choice of sides. */
+    Optional<Form> inverse(Form f) {
+        if (f.isZero()) {
+            return Optional.empty();
+        }
+        if (f.isRational()) {
+            return Optional.of(Form.of(Rational.ONE.over(f.constant())));
+        }
+        // f satisfies its own polynomial: f * (c1 + c2 f + ...) = -c0.
+        Rational[] c = values(f);
+        if (c[0].isZero()) {
+            return Optional.empty();
+        }
+        Form rest = Form.ZERO;
+        for (int k = c.length - 1; k >= 1; k--) {
+            rest = times(rest, f).plus(Form.of(c[k]));
+        }
+        return Optional.of(rest.scale(Rational.of(-1).over(c[0])));
+    }
+}
