@@ -55,6 +55,10 @@ all good entries.
   node as it was). A flow is also the record of the move, so running it back undoes it.
   It cannot hold how often something went round, so a parcel keeps that count.
 
+* `DebtGraph`: a graph of `+` and `*` that finds its own links. Every place has a value, guessed or held, and a closing that does
+  not hold has a debt. The places are the links, and a round passes the debts along them once. Where both sides of a `*`
+  change, one change times the other lands too: the corner.
+
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
 
@@ -104,6 +108,10 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | a lone 1 on a loop that flips, as `x = 1 - x` | settles by halves; whole, it only turns over, and needs a counter |
 | whole amounts, on random links that are plain or flip | with a loop that flips, all goes but odd or even; with none, the whole total stays |
 | a lone 1 on a loop that multiplies by `g` | sending `1/(1 - g)` settles it, and the ledger finds the same for `x = 1 + g * x`; at `g = 1` nothing fits |
+| `3 * 4` when both sides get 1 | `8` more: `7` along the links and `1` in the corner; at `+` there is no corner |
+| `x * x = 2` from `1`, passing the debt round | `3/2`, `17/12`, `577/408`: each round leaves only its corner, and it never clears |
+| `x * x = -1` in fractions | never settles; from `1` it stops at `0` |
+| `2 + 2 = 5 = 3 + 3` with only the `5` free | the gap of 2 stays, wherever the middle is |
 | random flows on random links | split in one way, the two parts perpendicular |
 | `1/0` and `0/0` | nothing fits; nothing is ruled out |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
