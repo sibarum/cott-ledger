@@ -341,6 +341,14 @@ private Meaning power(Form base, Form exponent) {
                             : new Meaning.Unsettled("it fits only if something is zero, which is not settled");
                 }
                 default -> {
+                    Optional<List<Form>> sound = sound(poly, divisions);
+                    if (sound.isEmpty()) {
+                        return new Meaning.Unsettled("where it divides by zero it may still fit, by 0/0");
+                    }
+                    poly = sound.get();
+                    if (poly.size() == 1) {
+                        return new Meaning.Nothing();
+                    }
                     if (poly.size() - 1 > MAX_WAYS) {
                         return new Meaning.Unsettled("it has degree " + (poly.size() - 1) + "; the limit is " + MAX_WAYS);
                     }
@@ -367,6 +375,74 @@ private Meaning power(Form base, Form exponent) {
         } catch (CannotSolve e) {
             return e.meaning;
         }
+    }
+
+    /**
+     * What is left of the polynomial once all it shares with what the loop divides by is taken out ({@code strip} in {@code Divided.lean}).
+     * Nothing is factored: common divisors find it. What is taken out are places where some division has a side of zero. Divisions are
+     * taken inner ones first, so at those places every division before it was good. If the total is not zero there either, the place asks
+     * for a number over zero, and nothing fits there. If it may be zero, the place asks for {@code 0/0}, which rules nothing out, and the
+     * answer is empty. Where what is in front cannot be undone, nothing is taken out, and the check on each division afterwards decides.
+     */
+    private Optional<List<Form>> sound(List<Form> poly, List<Division> divisions) {
+        List<Form> out = poly;
+        try {
+            for (Division d : divisions) {
+                for (List<Form> shared = gcd(out, d.side()); shared.size() > 1; shared = gcd(out, d.side())) {
+                    if (gcd(shared, d.total()).size() > 1) {
+                        return Optional.empty();
+                    }
+                    out = divide(out, shared).getFirst();
+                }
+            }
+            return Optional.of(out);
+        } catch (CannotSolve e) {
+            return Optional.of(poly);
+        }
+    }
+
+    /** {@code a} divided by {@code b}: what goes into it, and what is left. */
+    private List<List<Form>> divide(List<Form> a, List<Form> b) throws CannotSolve {
+        List<Form> rest = new ArrayList<>(trim(a));
+        List<Form> by = trim(b);
+        Form front = reciprocal(by.getLast());
+        int shift = rest.size() - by.size();
+        List<Form> quotient = new ArrayList<>(Collections.nCopies(Math.max(shift + 1, 0), Form.ZERO));
+        for (int k = shift; k >= 0; k--) {
+            Form c = times(rest.get(k + by.size() - 1), front);
+            quotient.set(k, c);
+            for (int i = 0; i < by.size(); i++) {
+                rest.set(k + i, rest.get(k + i).minus(times(c, by.get(i))));
+            }
+        }
+        return List.of(List.copyOf(trim(quotient)), List.copyOf(trim(rest)));
+    }
+
+    /** The greatest common divisor, with {@code 1} in front. Of {@code a} and nothing it is {@code a}. */
+    private List<Form> gcd(List<Form> a, List<Form> b) throws CannotSolve {
+        List<Form> x = trim(a);
+        List<Form> y = trim(b);
+        while (!y.isEmpty()) {
+            List<Form> r = divide(x, y).get(1);
+            x = y;
+            y = r;
+        }
+        if (x.isEmpty()) {
+            return x;
+        }
+        Form front = reciprocal(x.getLast());
+        return x.stream().map(c -> times(c, front)).toList();
+    }
+
+    private Form reciprocal(Form f) throws CannotSolve {
+        if (f.isRational()) {
+            return Form.of(Rational.ONE.over(f.constant()));
+        }
+        Optional<Form> out = inverse(f);
+        if (out.isEmpty()) {
+            throw new CannotSolve(new Meaning.Unsettled("the leading part may be zero"));
+        }
+        return out.get();
     }
 
     /** Whether a polynomial is one value for every unknown, and that value is not zero. */

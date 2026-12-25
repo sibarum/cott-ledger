@@ -131,6 +131,9 @@ the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept
 | `x = y - t` with `y = x * x`, as `t` moves | `x` moves by `1/(2 * x - 1)` |
 | `x = x + 1` | nothing fits, and unrelated answers do not change |
 | `x = 1/(1/(2 * x))` | nothing fits: `0` would, but for the `1/0` inside |
+| `x = 1/(1/(x * x))` | `1`: cleared it is `x = x * x`, and `0` asks for `1/0` inside |
+| `x = 1/(x - 1) + x/(x - 1)` | `1 + √2` or `1 - √2`; `1` is left out, since the first part is `1/0` there |
+| `x = (2 * x)/x` | not settled: `2` fits, and at `0` it is `0/0`, which rules nothing out |
 | `√10` against `√2 + √3` | greater, exactly |
 | `√2 * √3` against a separate `√6` | same or opposite, until one is settled |
 | `2^3 * 2^4` against `2^7` | same, by `3 + 4` against `7`; nothing is multiplied out |
@@ -184,7 +187,8 @@ are for reading only and never decide anything.
 * **Unknowns defined through each other** are settled only if what they make says that every one of them is a polynomial in one. Each is
   tried as that one, but no mixture of them is, so a few that would need one are "not settled", and so are definitions that leave some
   unknowns free. A Gröbner basis can grow large, and past `20000` steps it is "not settled" too. The basis is not proved, and when the
-  definitions clash, the sum that makes `1` is not given.
+  definitions clash, the sum that makes `1` is not given. Places that only fit by dividing by zero are left out of one unknown's loop, as
+  `strip` in `Divided.lean` does, but not yet out of unknowns worked out together, where they leave the answer "not settled".
 * **A loop that runs through an opened pair** is "not settled".
 * **A zero that depends on the choice of sides** cannot be divided by, even for the choices where it is not zero. That is
   "not settled" too.
