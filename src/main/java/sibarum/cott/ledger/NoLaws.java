@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 /**
  * The reading that assumes no laws: not grouping, not order, not that one operation goes through the other, and not that {@code 0} or
@@ -37,6 +38,7 @@ public final class NoLaws {
     private static final int MAX_EXPONENT = 4096;
 
     private final Ledger ledger;
+    private final IntFunction<String> names;
 
     // ---- what the ledger came to, made again when it grows ----
 
@@ -55,7 +57,13 @@ public final class NoLaws {
     private String collapsed;
 
     public NoLaws(Ledger ledger) {
+        this(ledger, id -> "#" + id);
+    }
+
+    /** The same, with a name for each entry, for showing only. */
+    NoLaws(Ledger ledger, IntFunction<String> names) {
         this.ledger = ledger;
+        this.names = names;
     }
 
     /** Whether the lines make two entries the same. If they do not, they are different values here. */
@@ -100,17 +108,28 @@ public final class NoLaws {
             }
             int c = find(entries.get(id));
             if (anything.contains(c)) {
-                return "#" + id + " could be anything";
+                return names.apply(id) + " could be anything";
             }
             if (several.contains(c)) {
-                return "more than one value completes #" + id;
+                return "more than one value completes " + names.apply(id);
             }
-            if (ledger.entry(id) instanceof Entry.Unknown && ledger.definition(id).isEmpty()) {
-                return "#" + id + " has no definition yet";
+            if (ledger.entry(id) instanceof Entry.Unknown && ledger.definition(id).isEmpty() && !wholes.containsKey(c)
+                    && !equated(id)) {
+                return names.apply(id) + " has no definition yet";
             }
             todo.addAll(ledger.mentions(id));
         }
         return null;
+    }
+
+    /** Why the lines cannot all hold, or {@code null} if they can. */
+    String clash() {
+        build();
+        return collapsed;
+    }
+
+    private boolean equated(int id) {
+        return ledger.equations().stream().anyMatch(e -> e.left() == id || e.right() == id);
     }
 
     private String name(int c, Set<Integer> seen) {
@@ -120,7 +139,7 @@ public final class NoLaws {
         }
         for (int id = 0; id < entries.size(); id++) {
             if (find(entries.get(id)) == c && !(ledger.entry(id) instanceof Entry.Closed)) {
-                return "#" + id;
+                return names.apply(id);
             }
         }
         if (seen.add(c)) {
@@ -137,7 +156,7 @@ public final class NoLaws {
     // ---- building ----
 
     private int definitions() {
-        int out = 0;
+        int out = ledger.equations().size();
         for (int id = 0; id < ledger.size(); id++) {
             if (ledger.entry(id) instanceof Entry.Unknown && ledger.definition(id).isPresent()) {
                 out++;
@@ -186,6 +205,7 @@ public final class NoLaws {
                 case Entry.Unknown _ -> ledger.definition(id).ifPresent(d -> merge(here, entries.get(d)));
             }
         }
+        ledger.equations().forEach(e -> merge(entries.get(e.left()), entries.get(e.right())));
         close();
         // A completion found can make others findable, so go round until nothing changes. One that was found stays found.
         Set<Integer> resolved = new HashSet<>();

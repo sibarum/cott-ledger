@@ -98,6 +98,19 @@ all good entries.
   is `1` and `2 * (ω * 0)` is `2`, while `(ω * 2) * 0` is neither. The rings that the other readings use have every law, and their
   "nothing fits" for `1/0` comes from those laws.
 
+* `Ordinary`: laws belong to values. A value is ordinary until something shows that it is not, and the laws are used only where everything
+  they touch is ordinary. An unknown needs no definition: it is carried along by name, and `equate(a, b)` says that any two entries are
+  the same. So after `x = 2 - y`, `x^2 + 2 * x * y + y^2` is `4`, though neither has a value.
+
+  Not ordinary are what completes a side of zero, an unknown that no ordinary value fits, and what is made from those, unless the lines bring
+  it back: `1/0` is not, and `1/0 * 0` is `1`. An answer that divided by something that may be zero says so: `x/x` is `1` if `x` is not `0`.
+  If a later line makes it `0`, the answer is worked out again without that law.
+
+  What the lines make together is a Gröbner basis (`Basis`). An ordinary value is a number, real or not. The lines are said to disagree
+  only if they make two numbers one with no law but the tables of numbers.
+
+`Ordinary` and `NoLaws` are the only readings that read `equate`.
+
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
 
@@ -117,6 +130,36 @@ Unknowns can be defined through each other, as `x = y + 1` with `y = x * x`. If 
 others are what their definitions come to. If none is, as in `x = x * x - y` with `y = y * y - x`, a Gröbner basis says what the definitions
 make together (`Mutual`). If it holds a number they clash, and if it says every unknown is a polynomial in one of them, that one is kept and
 the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept and that this is all they say.
+
+## The calculator
+
+`mvn compile`, then `./calc`, or `.\calc` in PowerShell. Names become unknowns, operations become entries, and `Ordinary` answers.
+
+```
+> (x+y)^2
+(x + y)^2
+> x = 2 - y
+> (x+y)^2
+4
+> x^2 + 2 x y + y^2
+4
+> x + y = 2 ?
+same
+> x
+2 - y
+> w = 1/0
+no ordinary value fits w, so the laws are not used there
+> w*0
+1
+```
+
+* A line with `=` says that things are the same. It never puts a new value in place of an old one, so `x = 5` and then `x = 6` do not fit,
+  and the second is left out. A line without `=` asks, and so does one with `?` at the end.
+* A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
+  `x(y + 1)`.
+* `-x^2` is `-(x^2)`, `a^b^c` is `a^(b^c)`, and `0.1` is exactly `1/10`.
+* `:list`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
+* Lines can be given as arguments: `./calc "x = 2 - y" "(x+y)^2"`. In `cmd` use the quotes, since it takes out any `^` that has none.
 
 ## What the tests show
 
@@ -220,6 +263,12 @@ the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept
 | `x = 1/(1/(2 * x))`, with no laws | a new value, neither `0` nor `2 * x` |
 | `x = -1/x`, with no laws | `x * x` is `-1`, as with new pairs |
 | random books of every kind of line, with no laws | none makes two different whole numbers one |
+| `(x + y)^2`, `(y + x)^2` and `x^2 + 2 * x * y + y^2` after `x = 2 - y`, ordinary | `4` each |
+| `x/x`, `x * (1/x)` and `(1/x) * x`, ordinary | `1` if `x` is not `0`, the same, and `1` whatever `x` is |
+| `x * (1/x)` once `2 * x = 0` is said, ordinary | not `1` any more: `1/x` is new |
+| `x = 2 - y` with `y = 1/0`, ordinary | `(x + y)^2` is still `4` and `(y + x)^2` is new |
+| random books with every number known, ordinary | no answer about ordinary values goes against the numbers |
+| random books of definitions, ordinary | none is said to disagree |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
 
 Comparison in `Reals` is exact. Bounds are narrowed until they exclude zero, or fall inside the smallest gap the values allow. Digits
@@ -227,7 +276,13 @@ are for reading only and never decide anything.
 
 ## Limits
 
-* **Ordinary arithmetic only**, but for `NoLaws` and `Residues`.
+* **Ordinary arithmetic only**, but for `NoLaws`, `Residues` and what is not ordinary in `Ordinary`.
+* **That `Ordinary` is safe is tested and not proved.** When no ordinary values fit some lines, it takes a smallest set of them that
+  cannot hold together and stops using the laws for the unknowns in it. There can be more than one such set, and which is taken depends on
+  the order of the lines. If it cannot tell which unknowns are to blame, none is ordinary any more.
+* **`Ordinary` knows little about powers** that are not whole: `2^(1/2)` squares to `2`, but `2^(1/2) * 3^(1/2)` against `6^(1/2)` is not settled,
+  and `x^a * x^b` is not seen as `x^(a + b)`. It does not order values. Each unknown is shown with all the numbers that fit it, and not which go
+  together. What the lines make can grow too large, and then it is "not settled".
 * **What `Residues` forgets.** From a result and its right side, the value of the left side is always known, but not always what it remembered:
   * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, and that is the only pair of counts that division mixes up;
   * on zeros, ones are not counted, so `(1 * 1) * 0` is `0`, as `1 * 0` is;

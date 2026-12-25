@@ -30,8 +30,12 @@ public final class Ledger {
      */
     public record Coupling(int first, int second, int sum) {}
 
+    /** Two entries that were said to be the same. Only {@link Ordinary} and {@link NoLaws} read it. */
+    public record Equation(int left, int right) {}
+
     private final List<Entry> entries = new ArrayList<>();
     private final Map<Integer, Integer> definitions = new HashMap<>();
+    private final List<Equation> equations = new ArrayList<>();
     private final List<Settlement> settlements = new ArrayList<>();
     private final List<Link> links = new ArrayList<>();
     private final List<Coupling> couplings = new ArrayList<>();
@@ -93,6 +97,15 @@ public int power(int base, int exponent) {
         if (definitions.putIfAbsent(unknown, definition) != null) {
             throw new IllegalStateException("#" + unknown + " is already defined");
         }
+    }
+
+    /** Says that two entries are the same. Neither has to be an unknown, and there may be any number of these. */
+    public void equate(int left, int right) {
+        equations.add(new Equation(check(left), check(right)));
+    }
+
+    public List<Equation> equations() {
+        return List.copyOf(equations);
     }
 
     public Entry entry(int id) {
