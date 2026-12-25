@@ -135,11 +135,7 @@ case Entry.Opened o -> both(meaning(o.sum()), meaning(o.product()), (s, p) -> {
                 Form first = opened(o.pair(), s, p);
                 return exact(o.first() ? first : s.minus(first));
             });
-            case Entry.Unknown _ -> {
-                OptionalInt definition = ledger.definition(id);
-                yield definition.isEmpty() ? new Meaning.Unsettled("#" + id + " has no definition yet")
-                        : solve(id, definition.getAsInt());
-            }
+            case Entry.Unknown _ -> unknown(id);
         };
     }
 
@@ -171,7 +167,8 @@ case Entry.Opened o -> both(meaning(o.sum()), meaning(o.product()), (s, p) -> {
         return kept(id, List.of(product.negate(), sum));
     }
 
-    private Form kept(int id, List<Form> less) {
+    /** Keeps {@code id} as a zero of its highest power less {@code less}, and gives the side that stands for it. */
+    Form kept(int id, List<Form> less) {
         generators.computeIfAbsent(id, _ -> new Generator(generators.size(), less));
         return Form.side(id);
     }
@@ -205,6 +202,109 @@ private Meaning power(Form base, Form exponent) {
 
     // ---- entries that mention themselves ----
 
+    /** What has been worked out for unknowns defined through each other, by the first of them. */
+    private final Map<Integer, Map<Integer, Meaning>> together = new HashMap<>();
+
+    /**
+     * An unknown, and the others defined through it. If one of them is on every loop, it is kept like any entry that mentions itself, and
+     * the others are what their definitions come to. Which one does not matter, so it is the first that will do. If none will do, they
+     * are worked out together ({@link Mutual}).
+     */
+    private Meaning unknown(int id) {
+        OptionalInt definition = ledger.definition(id);
+        if (definition.isEmpty()) {
+            return new Meaning.Unsettled("#" + id + " has no definition yet");
+        }
+        List<Integer> group = group(id);
+        if (group.size() == 1) {
+            return solve(id, definition.getAsInt());
+        }
+        for (int through : group) {
+            if (acyclic(group, through)) {
+                return through == id ? solve(id, definition.getAsInt()) : meaning(definition.getAsInt());
+            }
+        }
+        Map<Integer, Meaning> all = together.get(group.getFirst());
+        if (all == null) {
+            all = new Mutual(this, ledger, group).solve();
+            if (all.values().stream().noneMatch(Meaning.Unsettled.class::isInstance)) {
+                together.put(group.getFirst(), all);
+            }
+        }
+        return all.get(id);
+    }
+
+    /** The unknowns that the definition of this one reaches before it reaches any other unknown. */
+    private Set<Integer> next(int unknown) {
+        Set<Integer> out = new HashSet<>();
+        Set<Integer> seen = new HashSet<>();
+        List<Integer> todo = new ArrayList<>(ledger.mentions(unknown));
+        while (!todo.isEmpty()) {
+            int id = todo.removeLast();
+            if (!seen.add(id)) {
+                continue;
+            }
+            if (ledger.entry(id) instanceof Entry.Unknown) {
+                out.add(id);
+            } else {
+                todo.addAll(ledger.mentions(id));
+            }
+        }
+        return out;
+    }
+
+    /** The unknowns reached from this one through definitions, once or more. */
+    private Set<Integer> reached(int unknown) {
+        Set<Integer> out = new HashSet<>();
+        List<Integer> todo = new ArrayList<>(next(unknown));
+        while (!todo.isEmpty()) {
+            int id = todo.removeLast();
+            if (out.add(id)) {
+                todo.addAll(next(id));
+            }
+        }
+        return out;
+    }
+
+    /** This unknown and every other that it reaches and that reaches it, in the order they were written. */
+    private List<Integer> group(int unknown) {
+        List<Integer> out = new ArrayList<>(List.of(unknown));
+        for (int other : reached(unknown)) {
+            if (other != unknown && reached(other).contains(unknown)) {
+                out.add(other);
+            }
+        }
+        Collections.sort(out);
+        return out;
+    }
+
+    /** Whether no loop is left in the group once {@code through} is taken out. */
+    private boolean acyclic(List<Integer> group, int through) {
+        Map<Integer, Boolean> done = new HashMap<>();
+        for (int start : group) {
+            if (start != through && !acyclic(start, group, through, done)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** {@code done} holds {@code false} for an unknown still being walked, and {@code true} once nothing from it comes back. */
+    private boolean acyclic(int id, List<Integer> group, int through, Map<Integer, Boolean> done) {
+        Boolean state = done.get(id);
+        if (state != null) {
+            return state;
+        }
+        done.put(id, false);
+        for (int n : next(id)) {
+            if (n != through && group.contains(n) && !acyclic(n, group, through, done)) {
+                return false;
+            }
+        }
+        done.put(id, true);
+        return true;
+    }
+
     /** A fraction whose parts are polynomials in the unknown, lowest power first. */
     record Fraction(List<Form> top, List<Form> bottom) {}
 
@@ -228,7 +328,7 @@ private Meaning power(Form base, Form exponent) {
     private Meaning solve(int x, int definition) {
         try {
             List<Division> divisions = new ArrayList<>();
-            Fraction f = fraction(definition, x, divisions);
+            Fraction f = fraction(definition, x, divisions, new HashSet<>());
             List<Form> poly = trim(minus(times(List.of(Form.ZERO, Form.ONE), f.bottom()), f.top()));
             Form root;
             switch (poly.size()) {
@@ -285,12 +385,15 @@ private Meaning power(Form base, Form exponent) {
 
     /** The entry as a fraction in {@code x}, whatever {@code x} comes to. It may share factors above and below. */
     Fraction fraction(int id, int x) throws CannotSolve {
-        Fraction f = fraction(id, x, new ArrayList<>());
+        Fraction f = fraction(id, x, new ArrayList<>(), new HashSet<>());
         return new Fraction(trim(f.top()), trim(f.bottom()));
     }
 
-    /** Adds every division that mentions {@code x} to {@code divisions}, inner ones first. */
-    private Fraction fraction(int id, int x, List<Division> divisions) throws CannotSolve {
+    /**
+     * Adds every division that mentions {@code x} to {@code divisions}, inner ones first. Another unknown on the way is followed through
+     * its definition. {@code following} holds those being followed, so one that comes round again without passing {@code x} stops it.
+     */
+    private Fraction fraction(int id, int x, List<Division> divisions, Set<Integer> following) throws CannotSolve {
         if (id == x) {
             return new Fraction(List.of(Form.ZERO, Form.ONE), List.of(Form.ONE));
         }
@@ -304,16 +407,16 @@ private Meaning power(Form base, Form exponent) {
         }
         return switch (ledger.entry(id)) {
             case Entry.Closed c -> {
-                Fraction l = fraction(c.left(), x, divisions);
-                Fraction r = fraction(c.right(), x, divisions);
+                Fraction l = fraction(c.left(), x, divisions, following);
+                Fraction r = fraction(c.right(), x, divisions, following);
                 yield c.op() == Op.ADD
                         ? new Fraction(plus(times(l.top(), r.bottom()), times(r.top(), l.bottom())),
                                 times(l.bottom(), r.bottom()))
                         : new Fraction(times(l.top(), r.top()), times(l.bottom(), r.bottom()));
             }
             case Entry.Completed c -> {
-                Fraction t = fraction(c.total(), x, divisions);
-                Fraction s = fraction(c.side(), x, divisions);
+                Fraction t = fraction(c.total(), x, divisions, following);
+                Fraction s = fraction(c.side(), x, divisions, following);
                 if (c.op() == Op.ADD) {
                     yield new Fraction(minus(times(t.top(), s.bottom()), times(s.top(), t.bottom())),
                             times(t.bottom(), s.bottom()));
@@ -321,12 +424,12 @@ private Meaning power(Form base, Form exponent) {
                 yield over(t, s, divisions);
             }
             case Entry.Acted a when a.join() == Op.ADD -> {
-                Fraction n = fraction(a.number(), x, divisions);
-                Fraction v = fraction(a.value(), x, divisions);
+                Fraction n = fraction(a.number(), x, divisions, following);
+                Fraction v = fraction(a.value(), x, divisions, following);
                 yield new Fraction(times(n.top(), v.top()), times(n.bottom(), v.bottom()));
             }
             case Entry.Acted a when !mentions(a.number(), x, new HashSet<>()) -> {
-                Fraction base = fraction(a.value(), x, divisions);
+                Fraction base = fraction(a.value(), x, divisions, following);
                 Meaning number = meaning(a.number());
                 if (number instanceof Meaning.Nothing) {
                     throw new CannotSolve(number);
@@ -345,7 +448,15 @@ private Meaning power(Form base, Form exponent) {
                 }
                 yield n.signum() < 0 ? over(one, out, divisions) : out;
             }
-            default -> throw new CannotSolve(new Meaning.Unsettled("#" + x + " runs through another pair or unknown"));
+            case Entry.Unknown _ when ledger.definition(id).isPresent() -> {
+                if (!following.add(id)) {
+                    throw new CannotSolve(new Meaning.Unsettled("#" + id + " goes round without passing #" + x));
+                }
+                Fraction out = fraction(ledger.definition(id).getAsInt(), x, divisions, following);
+                following.remove(id);
+                yield out;
+            }
+            default -> throw new CannotSolve(new Meaning.Unsettled("#" + x + " runs through an opened pair"));
         };
     }
 

@@ -88,6 +88,11 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 An entry that mentions itself is kept by the same kind of rule, whatever its degree: `x = x^5 - 1` has `x^5 = x + 1`, and nothing
 is solved. Two entries are the same if what is left of them after that is the same.
 
+Unknowns can be defined through each other, as `x = y + 1` with `y = x * x`. If one of them is on every loop, it is kept like that and the
+others are what their definitions come to. If none is, as in `x = x * x - y` with `y = y * y - x`, a Gröbner basis says what the definitions
+make together (`Mutual`). If it holds a number they clash, and if it says every unknown is a polynomial in one of them, that one is kept and
+the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept and that this is all they say.
+
 ## What the tests show
 
 | question | answer |
@@ -117,6 +122,13 @@ is solved. Two entries are the same if what is left of them after that is the sa
 | `x = 2/(x * x)` against `2^(1/3)` | same |
 | `y = y^3 - √2` against that `√2` | same, whichever side it is |
 | random loops made from known zeros | exactly the real ones fit |
+| `x = y - 1` with `y = x * x` | `1.618...` or `-0.618...`, and `y` is `x + 1`, whichever is asked first |
+| `x = y + 1` with `y = x + 1`, or three in a ring | nothing fits: they make `2`, or `3` |
+| `x = x * x - y` with `y = y * y - x` | worked out together: `x` is `2` or `0`, and always the same as `y` |
+| `x = x * x + y` with `y = 2 * y - x + x * x + 1` | nothing fits: together they make `1` |
+| two such definitions, with a root of `2` in them or a division | each unknown still fits its definition |
+| random pairs of definitions through one unknown | worked out together and going round through it give the same polynomial |
+| `x = y - t` with `y = x * x`, as `t` moves | `x` moves by `1/(2 * x - 1)` |
 | `x = x + 1` | nothing fits, and unrelated answers do not change |
 | `x = 1/(1/(2 * x))` | nothing fits: `0` would, but for the `1/0` inside |
 | `√10` against `√2 + √3` | greater, exactly |
@@ -169,7 +181,11 @@ are for reading only and never decide anything.
 * **Whole powers are multiplied out only up to `256`** in the other two readings.
 * **At most five independent pairs in one question** (`Algebra.MAX_PAIRS`). Past that the answer is "not settled". A loop counts by
   its degree: all that can come out differently, multiplied together, may come to `32`.
-* **Unknowns defined through each other** are "not settled", and so is a loop that runs through an opened pair.
+* **Unknowns defined through each other** are settled only if what they make says that every one of them is a polynomial in one. Each is
+  tried as that one, but no mixture of them is, so a few that would need one are "not settled", and so are definitions that leave some
+  unknowns free. A Gröbner basis can grow large, and past `20000` steps it is "not settled" too. The basis is not proved, and when the
+  definitions clash, the sum that makes `1` is not given.
+* **A loop that runs through an opened pair** is "not settled".
 * **A zero that depends on the choice of sides** cannot be divided by, even for the choices where it is not zero. That is
   "not settled" too.
 * **Only `CoupledLoops` and `Together` keep the order of `*`.** The other readings take every two pairs to commute, coupled or not.
