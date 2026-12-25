@@ -47,6 +47,13 @@ all good entries.
   passes the start. There are no angles, and `NoAnglesTest` keeps it so. Which side of the pair is the unit is chosen by
   whoever reads; the other side gives the opposite count.
 
+* `Around`: counts the zeros and poles of a fraction in `x` inside a loop, by how often it turns as `x` goes round. The loop is
+  straight from corner to corner, and `count(y, x, corners)` is exact however few there are. Each side is cut only until the
+  curve on every piece lies to one side of zero. Whether a zero is on the loop itself is decided exactly, and then nothing fits.
+
+  `zeros(y, x, within)` finds every zero, each in a box of its own as small as asked for, by cutting a box and counting in each
+  part. It says how often each is repeated, and none can be missing, since the counts have to add up.
+
 * `CoupledLoops`: reads links by two pairs at once, where the order of steps matters. `couple(a, b, sum)` says how the pairs
   stand to each other: `a * b` is itself a side of a pair with that sum. A step and its negative are one orientation, so a
   loop that comes back is either undone or twisted, and there is no further count.
@@ -96,6 +103,11 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | `y = x/y` at `x = 3` | slope `1/(2 * y)`, and settling which root `y` is settles the sign of its slope |
 | the same at `x = 0` | not settled: the two roots meet |
 | slopes of random entries, some of which mention themselves | agree with putting in small values, `e = e + e * e` |
+| `x^5 - x - 1` inside a square round zero | five zeros, and one of them in a thin box round the real numbers from `1` to `2` |
+| `x^2 - 2` in a box with `√2` a millionth inside its edge, then outside | one zero, then none |
+| the same with `√2` on the edge | nothing fits |
+| all zeros of `(x^2 - 2)^3 * (x - 1) * (x - 1001/1000)` | four, of which `√2` and `-√2` three times each |
+| random zeros and poles in random loops, which may cross themselves | agrees with counting where the loop crosses a line |
 | `x = x + 1` | nothing fits, and unrelated answers do not change |
 | `x = 1/(1/(2 * x))` | nothing fits: `0` would, but for the `1/0` inside |
 | `√10` against `√2 + √3` | greater, exactly |
@@ -157,6 +169,8 @@ are for reading only and never decide anything.
 * **`Slopes` is at one place at a time.** It gives values and not formulas, and needs `x` to have a value there. Several
   entries moving at once need small values beside it. A power's slope by its exponent needs a logarithm, and a place that
   comes to `0/0`, as `(x * x - 4)/(x - 2)` does at `2`, is not settled even though the values around it are.
+* **`Around` needs a fraction in `x`** whose numbers rest on the unit's pair alone, so `x^2 - √2` is not counted, nor is anything with
+  a root of `x` in it. A zero is given by a box and never as a value, even if it is a fraction.
 * **No search.** Entries are worked out by one fixed method. Finding a short path between entries is not attempted, and an
   answer does not yet list the entries it relied on.
 

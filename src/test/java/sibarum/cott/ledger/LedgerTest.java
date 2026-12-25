@@ -63,6 +63,10 @@ class LedgerTest {
         settled(true, pairs.same(l.multiply(golden, golden), l.add(golden, one)));
         assertEquals(Set.of("1.618", "-0.618"), reals.digits(golden, 3).possible());
 
+        int byPower = l.unknown();
+        l.define(byPower, l.subtract(l.power(byPower, l.whole(2)), l.whole(2)));
+        assertEquals(Set.of("2", "-1"), reals.digits(byPower, 0).possible());
+
         int half = l.unknown();
         l.define(half, l.subtract(one, half));
         settled(Order.SAME, reals.compare(half, l.divide(one, l.whole(2))));

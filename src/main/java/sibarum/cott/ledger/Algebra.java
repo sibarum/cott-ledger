@@ -162,14 +162,14 @@ private Meaning power(Form base, Form exponent) {
     // ---- entries that mention themselves ----
 
     /** A fraction whose parts are polynomials in the unknown, lowest power first. */
-    private record Fraction(List<Form> top, List<Form> bottom) {}
+    record Fraction(List<Form> top, List<Form> bottom) {}
 
     /** A division met on the way, by the tops of its two parts. Clearing it away does not make a zero side good. */
     private record Division(List<Form> total, List<Form> side) {}
 
-    private static final class CannotSolve extends Exception {
+    static final class CannotSolve extends Exception {
         private static final long serialVersionUID = 1L;
-        private final transient Meaning meaning;
+        final transient Meaning meaning;
 
         CannotSolve(Meaning meaning) {
             this.meaning = meaning;
@@ -236,6 +236,12 @@ private Meaning power(Form base, Form exponent) {
         return out;
     }
 
+    /** The entry as a fraction in {@code x}, whatever {@code x} comes to. It may share factors above and below. */
+    Fraction fraction(int id, int x) throws CannotSolve {
+        Fraction f = fraction(id, x, new ArrayList<>());
+        return new Fraction(trim(f.top()), trim(f.bottom()));
+    }
+
     /** Adds every division that mentions {@code x} to {@code divisions}, inner ones first. */
     private Fraction fraction(int id, int x, List<Division> divisions) throws CannotSolve {
         if (id == x) {
@@ -265,15 +271,44 @@ private Meaning power(Form base, Form exponent) {
                     yield new Fraction(minus(times(t.top(), s.bottom()), times(s.top(), t.bottom())),
                             times(t.bottom(), s.bottom()));
                 }
-                if (trim(s.top()).isEmpty()) {
-                    throw new CannotSolve(neverZero(t.top()) ? new Meaning.Nothing()
-                            : new Meaning.Unsettled("zero divides something that may be zero"));
+                yield over(t, s, divisions);
+            }
+            case Entry.Acted a when a.join() == Op.ADD -> {
+                Fraction n = fraction(a.number(), x, divisions);
+                Fraction v = fraction(a.value(), x, divisions);
+                yield new Fraction(times(n.top(), v.top()), times(n.bottom(), v.bottom()));
+            }
+            case Entry.Acted a when !mentions(a.number(), x, new HashSet<>()) -> {
+                Fraction base = fraction(a.value(), x, divisions);
+                Meaning number = meaning(a.number());
+                if (number instanceof Meaning.Nothing) {
+                    throw new CannotSolve(number);
                 }
-                divisions.add(new Division(t.top(), s.top()));
-                yield new Fraction(times(t.top(), s.bottom()), times(t.bottom(), s.top()));
+                Rational n = number instanceof Meaning.Exact e && e.form().isRational() ? e.form().constant() : null;
+                if (n == null || !n.den().equals(java.math.BigInteger.ONE) || n.abs().compareTo(Rational.of(MAX_POWER)) > 0) {
+                    throw new CannotSolve(new Meaning.Unsettled("only whole powers up to " + MAX_POWER + " are multiplied out"));
+                }
+                Fraction one = new Fraction(List.of(Form.ONE), List.of(Form.ONE));
+                Fraction out = one;
+                for (int i = n.abs().num().intValue(); i > 0; i--) {
+                    out = new Fraction(trim(times(out.top(), base.top())), trim(times(out.bottom(), base.bottom())));
+                    if (Math.max(out.top().size(), out.bottom().size()) > MAX_POWER + 1) {
+                        throw new CannotSolve(new Meaning.Unsettled("its degree is over " + MAX_POWER));
+                    }
+                }
+                yield n.signum() < 0 ? over(one, out, divisions) : out;
             }
             default -> throw new CannotSolve(new Meaning.Unsettled("#" + x + " runs through another pair or unknown"));
         };
+    }
+
+    private Fraction over(Fraction total, Fraction side, List<Division> divisions) throws CannotSolve {
+        if (trim(side.top()).isEmpty()) {
+            throw new CannotSolve(neverZero(total.top()) ? new Meaning.Nothing()
+                    : new Meaning.Unsettled("zero divides something that may be zero"));
+        }
+        divisions.add(new Division(total.top(), side.top()));
+        return new Fraction(times(total.top(), side.bottom()), times(total.bottom(), side.top()));
     }
 
     boolean mentions(int id, int x, Set<Integer> seen) {
@@ -317,6 +352,9 @@ private Meaning power(Form base, Form exponent) {
     }
 
     private List<Form> times(List<Form> a, List<Form> b) {
+        if (a.isEmpty() || b.isEmpty()) {
+            return List.of();
+        }
         List<Form> out = new ArrayList<>();
         for (int i = 0; i < a.size() + b.size() - 1; i++) {
             out.add(Form.ZERO);

@@ -21,20 +21,15 @@ public final class Loops extends LinkReading<Loops.Place> {
 
     private static final Set<Boolean> EITHER = Set.of(true, false);
 
-    /** {@code q + p * unit}. */
-    private record Direction(Rational q, Rational p) {}
-
     /** A direction, and how often the start was passed on the way to it. */
-    record Place(Direction direction, int passes) {}
+    record Place(OnePair.Direction direction, int passes) {}
 
-    private final int unit;
-    private final Algebra algebra;
+    private final OnePair pair;
 
     /** {@code unit} is an entry that comes to a side of an opened pair with fractions for its sum and product. */
     public Loops(Ledger ledger, int unit) {
         super(ledger);
-        this.unit = unit;
-        this.algebra = new Algebra(ledger);
+        this.pair = new OnePair(new Algebra(ledger), unit);
     }
 
     /** These links in turn, each as written. */
@@ -77,110 +72,46 @@ public final class Loops extends LinkReading<Loops.Place> {
 
     @Override
     Place start() {
-        return new Place(new Direction(Rational.ONE, Rational.ZERO), 0);
+        return new Place(OnePair.Direction.ONE, 0);
     }
 
     @Override
     boolean meet(Place x, Place y) {
-        return faces(x.direction(), y.direction());
+        return x.direction().faces(y.direction());
     }
 
     @Override
     boolean undecided(int step) throws NotSettled, Impossible {
-        Direction d = step(step);
+        OnePair.Direction d = step(step);
         return d.p().isZero() && d.q().signum() < 0;
     }
 
     @Override
     Place turn(Place at, int step, boolean forward, Boolean way) throws NotSettled, Impossible {
-        Direction by = forward ? step(step) : mirror(step(step));
-        Direction to = times(at.direction(), by);
-        int passed = way == null ? passed(at.direction(), to) : passedHalf(at.direction(), way == forward);
+        OnePair.Direction by = forward ? step(step) : pair.mirror(step(step));
+        OnePair.Direction to = pair.times(at.direction(), by);
+        int passed = way == null ? at.direction().passes(to) : passedHalf(at.direction(), way == forward);
         return new Place(to, at.passes() + passed);
     }
 
-    /** Whether the short way from {@code x} to {@code y} passes the start, and which way. */
-    private static int passed(Direction x, Direction y) {
-        int ahead = x.q().times(y.p()).minus(x.p().times(y.q())).signum();
-        if (x.p().signum() < 0 && y.p().signum() >= 0 && ahead > 0) {
-            return 1;
-        }
-        return x.p().signum() >= 0 && y.p().signum() < 0 && ahead < 0 ? -1 : 0;
-    }
-
-    /** The same for exactly half a turn. */
-    private static int passedHalf(Direction x, boolean forward) {
+    /** Whether exactly half a turn from {@code x} passes the start, and which way. */
+    private static int passedHalf(OnePair.Direction x, boolean forward) {
         boolean firstHalf = x.p().signum() > 0 || x.p().isZero() && x.q().signum() > 0;
         return forward ? (firstHalf ? 0 : 1) : (firstHalf ? -1 : 0);
     }
 
-    private static boolean faces(Direction x, Direction y) {
-        return x.q().times(y.p()).equals(x.p().times(y.q())) && x.q().signum() == y.q().signum()
-                && x.p().signum() == y.p().signum();
-    }
-
-    // The unit satisfies unit * unit = sum * unit - product, whatever pair it came from.
-
-    private record Rule(Rational sum, Rational product) {}
-
-    private Direction times(Direction a, Direction b) throws NotSettled {
-        Rule r = rule();
-        Rational square = a.p().times(b.p());
-        return new Direction(a.q().times(b.q()).minus(square.times(r.product())),
-                a.q().times(b.p()).plus(a.p().times(b.q())).plus(square.times(r.sum())));
-    }
-
-    /** The other side in place of the unit. It turns back by as much, at some size. */
-    private Direction mirror(Direction a) throws NotSettled {
-        return new Direction(a.q().plus(a.p().times(rule().sum())), a.p().negate());
-    }
-
-    private Rule rule() throws NotSettled {
-        Form u = exact(algebra, unit);
-        Form square = algebra.times(u, u);
-        int side = side();
-        Rational sum = coefficient(square, side).over(coefficient(u, side));
-        Form rest = square.minus(u.scale(sum));
-        if (!rest.isRational()) {
-            throw new NotSettled("the unit's pair does not have fractions for its sum and product");
-        }
-        return new Rule(sum, rest.constant().negate());
-    }
-
-    private int side() throws NotSettled {
-        Form u = exact(algebra, unit);
-        if (u.sides().size() != 1) {
-            throw new NotSettled("the unit has to rest on exactly one pair");
-        }
-        return u.sides().first();
-    }
-
-    private Direction step(int step) throws NotSettled, Impossible {
-        Form f = exact(algebra, step);
-        Form u = exact(algebra, unit);
-        int side = side();
-        Rational p = coefficient(f, side).over(coefficient(u, side));
-        Form rest = f.minus(u.scale(p));
-        if (!rest.isRational()) {
-            throw new NotSettled("a step rests on some other pair than the unit's");
-        }
-        Direction d = new Direction(rest.constant(), p);
-        if (d.q().isZero() && d.p().isZero()) {
+    private OnePair.Direction step(int step) throws NotSettled, Impossible {
+        OnePair.Direction d = pair.read(step);
+        if (d.isZero()) {
             throw new Impossible();
         }
-        Rule r = rule();
-        boolean comesRound = r.sum().times(r.sum()).compareTo(Rational.of(4).times(r.product())) < 0;
-        if (!comesRound) {
-            Rational size = times(d, mirror(d)).q();
-            Rational both = d.q().plus(mirror(d).q());
+        if (!pair.comesRound()) {
+            Rational size = pair.times(d, pair.mirror(d)).q();
+            Rational both = d.q().plus(pair.mirror(d).q());
             if (size.signum() <= 0 || both.signum() <= 0) {
                 throw new NotSettled("this pair never comes round, and a step leaves the side it can reach");
             }
         }
         return d;
-    }
-
-    private static Rational coefficient(Form f, int side) {
-        return f.terms().getOrDefault(List.of(side), Rational.ZERO);
     }
 }
