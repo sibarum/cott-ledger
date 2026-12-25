@@ -164,6 +164,9 @@ private Meaning power(Form base, Form exponent) {
     /** A fraction whose parts are polynomials in the unknown, lowest power first. */
     private record Fraction(List<Form> top, List<Form> bottom) {}
 
+    /** A division met on the way, by the tops of its two parts. Clearing it away does not make a zero side good. */
+    private record Division(List<Form> total, List<Form> side) {}
+
     private static final class CannotSolve extends Exception {
         private static final long serialVersionUID = 1L;
         private final transient Meaning meaning;
@@ -175,16 +178,18 @@ private Meaning power(Form base, Form exponent) {
 
     /**
      * {@code x = f(x)} is cleared to a polynomial that must be zero. Of degree two it is a pair, opened like any other. Of
-     * degree one it is a value, and of degree zero either nothing fits or everything does.
+     * degree one it is a value, and of degree zero either nothing fits or everything does. What is found must not make any
+     * division on the way one by zero, even a division that clearing turned over.
      */
     private Meaning solve(int x, int definition) {
         try {
-            Fraction f = fraction(definition, x);
+            List<Division> divisions = new ArrayList<>();
+            Fraction f = fraction(definition, x, divisions);
             List<Form> poly = trim(minus(times(List.of(Form.ZERO, Form.ONE), f.bottom()), f.top()));
             Form root;
             switch (poly.size()) {
                 case 0 -> {
-                    return trim(f.bottom()).size() == 1 ? new Meaning.Anything()
+                    return divisions.stream().allMatch(d -> neverZero(d.side())) ? new Meaning.Anything()
                             : new Meaning.Unsettled("everything fits except where it divides by zero");
                 }
                 case 1 -> {
@@ -203,18 +208,36 @@ private Meaning power(Form base, Form exponent) {
                     return new Meaning.Unsettled("it has degree " + (poly.size() - 1) + "; only pairs can be opened");
                 }
             }
-            Form bottom = Form.ZERO;
-            for (Form c : f.bottom().reversed()) {
-                bottom = times(bottom, root).plus(c);
+            // Inner divisions come first, so a total is known to have a value before its side is asked about.
+            for (Division d : divisions) {
+                Form side = at(d.side(), root);
+                if (inverse(side).isEmpty()) {
+                    return side.isZero() && inverse(at(d.total(), root)).isPresent() ? new Meaning.Nothing()
+                            : new Meaning.Unsettled("what fits may divide by zero");
+                }
             }
-            return inverse(bottom).isPresent() ? exact(root)
-                    : new Meaning.Unsettled("what fits may divide by zero");
+            return exact(root);
         } catch (CannotSolve e) {
             return e.meaning;
         }
     }
 
-    private Fraction fraction(int id, int x) throws CannotSolve {
+    /** Whether a polynomial is one value for every unknown, and that value is not zero. */
+    private boolean neverZero(List<Form> poly) {
+        List<Form> p = trim(poly);
+        return p.size() == 1 && inverse(p.getFirst()).isPresent();
+    }
+
+    private Form at(List<Form> poly, Form x) {
+        Form out = Form.ZERO;
+        for (Form c : poly.reversed()) {
+            out = times(out, x).plus(c);
+        }
+        return out;
+    }
+
+    /** Adds every division that mentions {@code x} to {@code divisions}, inner ones first. */
+    private Fraction fraction(int id, int x, List<Division> divisions) throws CannotSolve {
         if (id == x) {
             return new Fraction(List.of(Form.ZERO, Form.ONE), List.of(Form.ONE));
         }
@@ -228,20 +251,26 @@ private Meaning power(Form base, Form exponent) {
         }
         return switch (ledger.entry(id)) {
             case Entry.Closed c -> {
-                Fraction l = fraction(c.left(), x);
-                Fraction r = fraction(c.right(), x);
+                Fraction l = fraction(c.left(), x, divisions);
+                Fraction r = fraction(c.right(), x, divisions);
                 yield c.op() == Op.ADD
                         ? new Fraction(plus(times(l.top(), r.bottom()), times(r.top(), l.bottom())),
                                 times(l.bottom(), r.bottom()))
                         : new Fraction(times(l.top(), r.top()), times(l.bottom(), r.bottom()));
             }
             case Entry.Completed c -> {
-                Fraction t = fraction(c.total(), x);
-                Fraction s = fraction(c.side(), x);
-                yield c.op() == Op.ADD
-                        ? new Fraction(minus(times(t.top(), s.bottom()), times(s.top(), t.bottom())),
-                                times(t.bottom(), s.bottom()))
-                        : new Fraction(times(t.top(), s.bottom()), times(t.bottom(), s.top()));
+                Fraction t = fraction(c.total(), x, divisions);
+                Fraction s = fraction(c.side(), x, divisions);
+                if (c.op() == Op.ADD) {
+                    yield new Fraction(minus(times(t.top(), s.bottom()), times(s.top(), t.bottom())),
+                            times(t.bottom(), s.bottom()));
+                }
+                if (trim(s.top()).isEmpty()) {
+                    throw new CannotSolve(neverZero(t.top()) ? new Meaning.Nothing()
+                            : new Meaning.Unsettled("zero divides something that may be zero"));
+                }
+                divisions.add(new Division(t.top(), s.top()));
+                yield new Fraction(times(t.top(), s.bottom()), times(t.bottom(), s.top()));
             }
             default -> throw new CannotSolve(new Meaning.Unsettled("#" + x + " runs through another pair or unknown"));
         };

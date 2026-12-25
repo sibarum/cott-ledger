@@ -79,6 +79,7 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | `x = -1/x` | no real number fits; with new pairs, `x * x = -1` |
 | `x = 1 + 1/x` | `1.618...` or `-0.618...` |
 | `x = x + 1` | nothing fits, and unrelated answers do not change |
+| `x = 1/(1/(2 * x))` | nothing fits: `0` would, but for the `1/0` inside |
 | `√10` against `√2 + √3` | greater, exactly |
 | `√2 * √3` against a separate `√6` | same or opposite, until one is settled |
 | `2^3 * 2^4` against `2^7` | same, by `3 + 4` against `7`; nothing is multiplied out |

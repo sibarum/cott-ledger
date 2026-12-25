@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -133,6 +134,84 @@ class LedgerTest {
         Answer<Order> bottom = reals.compare(l.divide(zero, zero), one);
         assertEquals(Set.of(Order.values()), bottom.possible());
         assertTrue(bottom.unsettled() != null);
+    }
+
+    @Test
+    void aDivisionTurnedOverIsStillADivision() {
+        int x = l.unknown();
+        l.define(x, l.divide(one, l.divide(one, l.multiply(l.whole(2), x))));
+        assertTrue(reals.compare(x, zero).nothingFits());
+
+        int y = l.unknown();
+        l.define(y, l.add(l.whole(5), l.divide(one, l.divide(one, l.subtract(y, y)))));
+        assertTrue(reals.compare(y, l.whole(5)).nothingFits());
+
+        // Everything but 1 fits.
+        int z = l.unknown();
+        l.define(z, l.add(one, l.divide(one, l.divide(one, l.subtract(z, one)))));
+        assertInstanceOf(Meaning.Unsettled.class, new Algebra(l).meaning(z));
+
+        // Where the inner side is not zero, the value stands.
+        int w = l.unknown();
+        l.define(w, l.divide(one, l.divide(one, l.subtract(l.multiply(l.whole(2), w), l.whole(3)))));
+        settled(Order.SAME, reals.compare(w, l.whole(3)));
+    }
+
+    /** What is found for a random self-definition is put back into it, and has to come out again. */
+    @Test
+    void whatFitsCanBePutBack() {
+        int values = 0;
+        int nothings = 0;
+        int anythings = 0;
+        for (int seed = 0; seed < 20_000; seed++) {
+            Ledger g = new Ledger();
+            Reals r = new Reals(g);
+            int x = g.unknown();
+            g.define(x, random(g, x, new Random(seed), 4));
+            switch (new Algebra(g).meaning(x)) {
+                case Meaning.Exact e when e.form().isRational() -> {
+                    values++;
+                    Rational v = e.form().constant();
+                    int put = g.divide(g.whole(v.num()), g.whole(v.den()));
+                    assertEquals(Answer.of(Set.of(Order.SAME)), r.compare(random(g, put, new Random(seed), 4), put),
+                            "seed " + seed);
+                }
+                case Meaning.Nothing _ -> {
+                    nothings++;
+                    for (int n = -4; n <= 4; n++) {
+                        int put = g.divide(g.whole(n), g.whole(2));
+                        assertTrue(!r.compare(random(g, put, new Random(seed), 4), put).equals(Answer.of(Set.of(Order.SAME))),
+                                "seed " + seed + " at " + n + "/2");
+                    }
+                }
+                case Meaning.Anything _ -> {
+                    anythings++;
+                    for (int n = -4; n <= 4; n++) {
+                        int put = g.divide(g.whole(n), g.whole(2));
+                        assertEquals(Answer.of(Set.of(Order.SAME)), r.compare(random(g, put, new Random(seed), 4), put),
+                                "seed " + seed + " at " + n + "/2");
+                    }
+                }
+                default -> { }
+            }
+        }
+        assertTrue(values > 100 && nothings > 100 && anythings > 10, values + " " + nothings + " " + anythings);
+    }
+
+    /** The same random expression every time, about {@code x}. */
+    private static int random(Ledger g, int x, Random random, int depth) {
+        if (depth == 0 || random.nextInt(5) == 0) {
+            return random.nextInt(2) == 0 ? x : g.whole(random.nextInt(5) - 2);
+        }
+        int op = random.nextInt(5);
+        int left = random(g, x, random, depth - 1);
+        int right = random(g, x, random, depth - 1);
+        return switch (op) {
+            case 0 -> g.add(left, right);
+            case 1 -> g.subtract(left, right);
+            case 2 -> g.multiply(left, right);
+            default -> g.divide(left, right);
+        };
     }
 
     @Test
