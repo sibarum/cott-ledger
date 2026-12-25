@@ -84,10 +84,11 @@ all good entries.
   `t - s` is read as `t + (-s)`, so that the cancelling is carried out. Read as "what and `x` make `x`", `x - x` would be a bare `0` and
   keep nothing. A `0` as typed is one zero, `0^1`, as `1` is `0^0`: it is what `1 - 1` comes to. The values are the ordinary ones, which is proved in `LedgerMemory.lean` in `cott-lean`.
 
-  Ones are counted as well, since `1` is `0^0` and `1 * 1` is `0^(2 * 0)`. Every number as typed has one `1`, a product has those of its factors,
+  Ones are counted as well, since `1` is `0^0` and `1 * 1` is `0^(2 * 0)`. Every number as typed but `0` has one `1`, a product has those of its factors,
   and different counts stay apart in a sum. `1^m - 1^n` is `0^(m/n)`. Dividing takes ones out and leaves the last, so `1/1` is `1`. What it did not
   find is owed: `1/1^2` is `1`, owes a one, and times `1^2` it is `1` again. Each entry is finished before anything uses it, and what owes stands as
-  one `1` there, so `1/1^2 - 1` is `0`.
+  one `1` there, so `1/1^2 - 1` is `0`. Zeros keep the ones multiplied into them: `5 * 0` has the one of the `5`, and `5 - 5` has none. They have the same
+  amounts and are not the same.
 
 * `NoLaws`: assumes no law at all: not grouping, not order, not that `*` goes through `+`, and not that `0` or `1` leaves anything as it
   was. Whole numbers are added and multiplied by their tables, and every other closing is a value of its own. Two entries are the same only
@@ -243,8 +244,8 @@ no ordinary value fits w, so the laws are not used there
 | `1/0` and `0/0` | nothing fits; nothing is ruled out |
 | `3 - 3` and `5 - 5`, remembering | both have the value `0`, with `3` and with `5` on one zero: different |
 | `(3 - 3) + 5`, remembering | `5`, with `3` on one zero beside it |
-| `0 + 0`, `0 * 0` and `5 * 0`, remembering | `2` on one zero, `1` on two zeros, and `5` on one zero, the same as `5 - 5` |
-| `1/0`, `0/0` and `(5 * 0)/0`, remembering | `1` over one zero, `1`, and `5` |
+| `0 + 0`, `0 * 0`, `5 - 5` and `5 * 0`, remembering | `2` on one zero, `1` on two zeros, `5` on one zero, and the same with a one |
+| `1/0`, `0/0`, `(5 * 0)/0` and `((1 * 1) * 0)/0`, remembering | `1` over one zero, `1`, `5`, and `1^2` |
 | `5/(7 - 7)`, times `7 - 7` again, remembering | `5` |
 | `0 - 0` and `2·0 - 2·0`, remembering | `0` and `2·0`: zeros that cancel stay, so the identity comes back exactly |
 | `1 * 1`, `2 * 3` and `1 * 1 + 3`, remembering | `1` with two ones, `6` with two, and `3 + 1` with the second's two ones apart |
@@ -284,8 +285,7 @@ are for reading only and never decide anything.
   and `x^a * x^b` is not seen as `x^(a + b)`. It does not order values. Each unknown is shown with all the numbers that fit it, and not which go
   together. What the lines make can grow too large, and then it is "not settled".
 * **What `Residues` forgets.** From a result and its right side, the value of the left side is always known, but not always what it remembered:
-  * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, and that is the only pair of counts that division mixes up;
-  * on zeros, ones are not counted, so `(1 * 1) * 0` is `0`, as `1 * 0` is;
+  * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, as `0/0` is the same as `(1 * 0)/0`. Only values mix up counts, and only such a pair;
   * zeros that cancel stay, so `(0 + 0) - 0` and `0 - 0` are both `0`;
   * a sum of different counts that cancels or divides stands as one number with one `1`, and so does what owes when it cancels;
   * `7/7` is `1`, what cancels above a zero, as in `5/0 - 5/0`, is gone, and an exponent's ones are not kept.

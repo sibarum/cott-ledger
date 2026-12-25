@@ -14,9 +14,9 @@ import java.util.Set;
  * bare 0 and keep nothing ({@code completion_forgets} in {@code LedgerMemory.lean}).
  *
  * <p>A 0 as typed is one zero, {@code 0^1}, just as 1 is {@code 0^0}. It is what {@code 1 - 1} comes to. So {@code 0 + 0} is two zeros,
- * {@code 5 * 0} keeps the 5, and {@code 1/0} is {@code 0^-1}. A bare 0, which remembers nothing, comes only from what cancels above a zero.
+ * {@code 5 * 0} keeps the 5 and its one, and {@code 1/0} is {@code 0^-1}. A bare 0, which remembers nothing, comes only from what cancels above a zero.
  *
- * <p>Ones are counted too: {@code 1 * 1} is 1 with two ones. Every number as typed has one, since 2 is {@code 1 + 1}, so {@code 2 * 3} is 6 with
+ * <p>Ones are counted too: {@code 1 * 1} is 1 with two ones. Every number as typed but 0 has one, since 2 is {@code 1 + 1}, so {@code 2 * 3} is 6 with
  * two. Each entry is finished before anything uses it: {@code 1/1^2} is 1 by the time something is taken from it. Dividing takes ones out,
  * leaves the last, and what it did not find is owed: {@code 1/1^2} owes one, and times {@code 1^2} it is 1 again.
  *

@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
@@ -53,10 +55,10 @@ class ResiduesTest {
     void thereAndBack() {
         int sevens = nothingFrom(seven);
         int over = l.divide(five, sevens);
-        reads("5/7 over 1 zero", over);
+        reads("5/7 over 1 zero with 1 one", over);
         assertTrue(kept.read(over).possible().iterator().next().value().isEmpty());
         reads("5", l.multiply(over, sevens));
-        reads("35 on 1 zero", l.multiply(five, sevens));
+        reads("35 on 1 zero with 1 one", l.multiply(five, sevens));
         reads("5", l.divide(l.multiply(five, sevens), sevens));
         reads("3", l.divide(nothingFrom(l.whole(21)), sevens));
         // By + the value comes back, with a mark if it passed 0.
@@ -79,21 +81,22 @@ class ResiduesTest {
         reads("1 on 1 zero", zero);
         assertEquals(Answer.of(Set.of(true)), kept.same(zero, l.subtract(one, one)));
         reads("2 on 1 zero", l.add(zero, zero));
-        assertEquals(Answer.of(Set.of(true)), kept.same(l.add(zero, zero), l.multiply(l.whole(2), zero)));
+        // 2 * 0 has the one of the 2 as well.
+        reads("2 on 1 zero with 1 one", l.multiply(l.whole(2), zero));
         reads("1 on 2 zeros", l.multiply(zero, zero));
         assertEquals(Answer.of(Set.of(true)), kept.same(l.subtract(zero, zero), zero));
-        // Three ways to five zeros.
+        // Three ways to five zeros. Two are the same, and multiplying keeps the one of the 5.
         int five0 = l.multiply(five, zero);
-        reads("5 on 1 zero", five0);
-        assertEquals(Answer.of(Set.of(true)), kept.same(five0, nothingFrom(five)));
+        reads("5 on 1 zero with 1 one", five0);
+        assertEquals(Answer.of(Set.of(false)), kept.same(five0, nothingFrom(five)));
         int sum = zero;
         for (int k = 0; k < 4; k++) {
             sum = l.add(sum, zero);
         }
-        assertEquals(Answer.of(Set.of(true)), kept.same(five0, sum));
+        assertEquals(Answer.of(Set.of(true)), kept.same(nothingFrom(five), sum));
         // Dividing by it undoes that.
         reads("5", l.divide(five0, zero));
-        reads("1 over 1 zero", l.divide(one, zero));
+        reads("1 over 1 zero with 1 one", l.divide(one, zero));
         reads("1", l.multiply(l.divide(one, zero), zero));
         reads("1", l.divide(zero, zero));
         // It does not leave a value alone, and powers of it count up from 1.
@@ -101,7 +104,7 @@ class ResiduesTest {
         reads("1", l.power(zero, zero));
         reads("1 on 1 zero", l.power(zero, one));
         reads("1 on 3 zeros", l.power(zero, three));
-        reads("1 over 1 zero", l.power(zero, l.whole(-1)));
+        reads("1 over 1 zero with 1 one", l.power(zero, l.whole(-1)));
         // One zero and two zeros share a value and are not the same, or 1 would be 2.
         assertEquals(Answer.of(Set.of(false)), kept.same(zero, l.add(zero, zero)));
         assertEquals(Answer.of(Set.of(false)), kept.same(one, l.whole(2)));
@@ -123,9 +126,9 @@ class ResiduesTest {
     @Test
     void powers() {
         int x = l.add(three, nothingFrom(five));
-        reads("9 with 2 ones + 30 on 1 zero + 25 on 2 zeros", l.power(x, l.whole(2)));
+        reads("9 with 2 ones + 30 on 1 zero with 1 one + 25 on 2 zeros", l.power(x, l.whole(2)));
         reads("1/9 owing 1 one", l.power(three, l.whole(-2)));
-        reads("1/3 over 1 zero", l.power(nothingFrom(three), l.whole(-1)));
+        reads("1/3 over 1 zero with 1 one", l.power(nothingFrom(three), l.whole(-1)));
         assertNotNull(kept.read(l.power(three, nothingFrom(five))).unsettled());
     }
 
@@ -163,8 +166,11 @@ class ResiduesTest {
         // Different counts stay apart.
         reads("3 + 1 with 2 ones", l.add(ones, three));
         assertEquals(Optional.of(Rational.of(4)), kept.read(l.add(ones, three)).possible().iterator().next().value());
-        // On zeros they are not counted: 1 * 0 is 1 - 1.
-        assertEquals(Answer.of(Set.of(true)), kept.same(l.multiply(one, zero), zero));
+        // On zeros too, and 0 has none itself. So times 0 and over 0 is where it began.
+        reads("1 on 1 zero with 1 one", l.multiply(one, zero));
+        reads("1 on 1 zero", l.subtract(one, one));
+        assertEquals(Answer.of(Set.of(true)), kept.same(l.divide(l.multiply(ones, zero), zero), ones));
+        assertEquals(Answer.of(Set.of(true)), kept.same(l.divide(l.multiply(one, zero), one), zero));
     }
 
     /** 1^m - 1^n is 0^(m/n). */
@@ -219,32 +225,36 @@ class ResiduesTest {
         assertEquals(Answer.of(Set.of(true)), kept.same(l.divide(one, one), l.divide(ones[2], one)));
     }
 
+    /** With at most so many ones in the value. Zeros have ones too if that is more than one. */
     private static Memory random(Random random, int most) {
-        TreeMap<Integer, Rational> ones = new TreeMap<>();
-        if (most > 1 && random.nextInt(3) == 0) {
-            ones.put(-1 - random.nextInt(2), Rational.of(1 + random.nextInt(2)));
-        }
-        for (int n = 1; n <= most; n++) {
-            if (random.nextBoolean()) {
-                ones.put(n, Rational.of(random.nextInt(5) - 2));
+        TreeMap<Rational, SortedMap<Integer, Rational>> levels = new TreeMap<>();
+        for (int level = -1; level < 4; level++) {
+            TreeMap<Integer, Rational> parts = new TreeMap<>();
+            if (level == 0) {
+                if (most > 1 && random.nextInt(3) == 0) {
+                    parts.put(-1 - random.nextInt(2), Rational.of(1 + random.nextInt(2)));
+                }
+                for (int n = 1; n <= most; n++) {
+                    if (random.nextBoolean()) {
+                        parts.put(n, Rational.of(random.nextInt(5) - 2));
+                    }
+                }
+            } else {
+                parts.put(most > 1 ? random.nextInt(3) - 1 : 0, Rational.of(random.nextInt(5) - 2));
+                if (most > 1 && random.nextInt(4) == 0) {
+                    parts.put(2, Rational.of(random.nextInt(3) - 1));
+                }
             }
+            levels.put(Rational.of(level), parts);
         }
-        if (ones.values().stream().reduce(Rational.ZERO, Rational::plus).isZero()) {
-            ones.clear();
-        }
-        TreeMap<Rational, Rational> zeros = new TreeMap<>();
-        for (int n = -1; n < 4; n++) {
-            if (n != 0) {
-                zeros.put(Rational.of(n), Rational.of(random.nextInt(5) - 2));
-            }
-        }
-        return new Memory(ones, zeros);
+        return new Memory(levels);
     }
 
     /** All but how many ones there are. */
     private static Memory amounts(Memory m) {
-        Rational number = m.ones().values().stream().reduce(Rational.ZERO, Rational::plus);
-        return new Memory(Memory.of(number).ones(), m.zeros());
+        TreeMap<Rational, SortedMap<Integer, Rational>> out = new TreeMap<>();
+        m.levels().keySet().forEach(level -> out.put(level, new TreeMap<>(Map.of(1, m.amount(level)))));
+        return new Memory(out);
     }
 
     /** The identities come back exactly, and multiplying by a number goes through. */
@@ -254,7 +264,7 @@ class ResiduesTest {
         reads("1", l.divide(one, one));
         int two = l.whole(2);
         int zeros = l.multiply(two, zero);
-        reads("2 on 1 zero", l.subtract(zeros, zeros));
+        reads("2 on 1 zero with 1 one", l.subtract(zeros, zeros));
         assertEquals(Answer.of(Set.of(true)), kept.same(l.multiply(two, l.subtract(zero, zero)), l.subtract(zeros, zeros)));
         int squared = l.multiply(zero, zero);
         reads("1 on 2 zeros", l.subtract(squared, squared));
@@ -279,19 +289,21 @@ class ResiduesTest {
             Memory p = random(random, 3);
             Memory q = random(random, 3);
             Memory both = p.close(q);
-            assertEquals(amounts(p).ones().isEmpty() ? Rational.ZERO : amounts(p).ones().get(1),
-                    amounts(both).ones().getOrDefault(1, Rational.ZERO).minus(amounts(q).ones().getOrDefault(1, Rational.ZERO)));
+            assertEquals(both.amount(Rational.ZERO), p.amount(Rational.ZERO).plus(q.amount(Rational.ZERO)));
             boolean cancelled = both.ones().isEmpty() && !p.ones().isEmpty();
             Answer<Memory> sides = both.undo(q);
-            assertTrue(sides.unsettled() != null || sides.possible().contains(cancelled ? p.standing() : p), p + " with " + q);
-            boolean apart = !cancelled && p.zeros().entrySet().stream()
-                    .noneMatch(e -> e.getKey().signum() > 0 && e.getValue().plus(q.zeros().getOrDefault(e.getKey(), Rational.ZERO)).isZero());
+            // Under a zero, amounts with different counts cancel and leave nothing to tell the counts by.
+            boolean gone = p.levels().keySet().stream().anyMatch(n -> n.signum() < 0 && both.amount(n).isZero()
+                    && !p.parts(n).equals(q.negate().parts(n)));
+            assertTrue(sides.unsettled() != null || (gone ? sides.possible().stream().map(ResiduesTest::amounts).anyMatch(amounts(p)::equals)
+                    : sides.possible().contains(cancelled ? p.standing() : p)), p + " with " + q);
+            boolean apart = !cancelled && !cancelsOnZeros(p, q);
             for (Memory s : sides.possible()) {
                 assertEquals(both, s.close(q), s + " with " + q);
             }
             alone += sides.isSettled() ? 1 : 0;
             several += sides.possible().size() > 1 ? 1 : 0;
-            assertTrue(!apart || sides.possible().stream().filter(s -> !s.equals(p)).allMatch(s -> cancelsOnZeros(s, q)), p + " with " + q);
+            assertTrue(!apart || gone || sides.possible().stream().filter(s -> !s.equals(p)).allMatch(s -> cancelsOnZeros(s, q)), p + " with " + q);
             Answer<Memory> any = p.undo(q);
             any.possible().forEach(s -> assertEquals(p, s.close(q), p + " less " + q));
             noSide += any.nothingFits() ? 1 : 0;
@@ -303,11 +315,10 @@ class ResiduesTest {
     }
 
     private static boolean cancelsOnZeros(Memory p, Memory q) {
-        return p.zeros().entrySet().stream().anyMatch(e -> e.getKey().signum() > 0
-                && e.getValue().plus(q.zeros().getOrDefault(e.getKey(), Rational.ZERO)).isZero());
+        return p.levels().keySet().stream().anyMatch(n -> n.signum() > 0 && p.amount(n).plus(q.amount(n)).isZero());
     }
 
-    /** Multiplying by a number goes through a closing, where every value has one 1. */
+    /** Multiplying by a number goes through a closing, where every value has one 1, but for how many ones the zeros have. */
     @Test
     void closingScales() {
         Random random = new Random(4);
@@ -315,14 +326,14 @@ class ResiduesTest {
             Memory p = random(random, 1);
             Memory q = random(random, 1);
             Memory c = Memory.of(Rational.of(1 + random.nextInt(5), random.nextBoolean() ? 3 : -2));
-            assertEquals(c.times(p.close(q)), c.times(p).close(c.times(q)), c + " times " + p + " with " + q);
+            assertEquals(amounts(c.times(p.close(q))), amounts(c.times(p).close(c.times(q))), c + " times " + p + " with " + q);
         }
         // With other counts it does not: 2 * (1^2 - 1) is 2 on 2 zeros, and 2 * 1^2 - 2 * 1 is 2 on 3/2.
         Memory two = Memory.of(Rational.of(2));
         Memory less = Memory.of(Rational.of(-1));
         Memory ones = Memory.with(2, Rational.ONE);
-        assertEquals(Memory.on(2, Rational.of(2)), two.times(ones.close(less)));
-        assertEquals(Memory.on(Rational.of(3, 2), Rational.of(2)), two.times(ones).close(two.times(less)));
+        assertEquals(Memory.at(Rational.of(2), 1, Rational.of(2)), two.times(ones.close(less)));
+        assertEquals(Memory.at(Rational.of(3, 2), 0, Rational.of(2)), two.times(ones).close(two.times(less)));
     }
 
     /** Dividing and multiplying again brings back every count but the one that 1/1 = 1 costs. */
@@ -343,25 +354,28 @@ class ResiduesTest {
         }
     }
 
-    /** Amounts always come back, and ones too when divided by something with a value and nothing below zero is there. */
+    /** Amounts always come back, and ones too when it is one amount that is divided by, on zeros or not. */
     @Test
     void dividingUndoesMultiplying() {
         Random random = new Random(2);
         int exact = 0;
-        for (int round = 0; round < 40000; round++) {
+        for (int round = 0; round < 20000; round++) {
             Memory p = random(random, 3);
             Memory q = random(random, 3);
-            if (q.isNothing()) {
-                continue;
+            if (!q.isNothing()) {
+                assertEquals(amounts(p), amounts(p.times(q).over(q).orElseThrow()), p + " times " + q);
             }
-            Memory back = p.times(q).over(q).orElseThrow();
-            assertEquals(amounts(p), amounts(back), p + " times " + q);
-            if (!p.hasBelow() && !q.hasBelow() && q.ones().size() == 1 && p.ones().keySet().stream().allMatch(n -> n > 0) && q.ones().firstKey() > 0) {
-                assertEquals(p, back, p + " times " + q);
+            int level = random.nextInt(4) - 1;
+            Memory one = Memory.at(Rational.of(level), level == 0 ? 1 + random.nextInt(3) : random.nextInt(4) - 1, Rational.of(3));
+            // In a value 1/1 is 1, and there a count can be mistaken for the next.
+            boolean mixes = level == 0 && p.ones().keySet().stream().anyMatch(n -> n < 0)
+                    || level == 1 && p.parts(Rational.of(-1)).size() > 0 || level == -1 && p.parts(Rational.ONE).size() > 0;
+            if (!mixes) {
+                assertEquals(p, p.times(one).over(one).orElseThrow(), p + " times " + one);
                 exact++;
             }
         }
-        assertTrue(exact > 100, exact + " exact");
+        assertTrue(exact > 5000, exact + " exact");
     }
 
     /** On random ledgers the values are the ordinary ones, wherever both readings have one. */
