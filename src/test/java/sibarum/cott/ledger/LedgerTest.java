@@ -56,6 +56,79 @@ class LedgerTest {
         settled(Rational.of(25), pairs.size(l.add(l.whole(3), l.multiply(l.whole(4), x))));
     }
 
+    /** An answer is what fits every line it rests on, and nothing real fits this one. */
+    @Test
+    void cancellingDoesNotMakeItReal() {
+        int x = l.unknown();
+        l.define(x, l.divide(l.whole(-1), x));
+        assertTrue(reals.compare(l.multiply(x, x), l.whole(-1)).nothingFits());
+        assertTrue(reals.compare(l.subtract(x, x), zero).nothingFits());
+        assertTrue(reals.compare(l.multiply(zero, x), zero).nothingFits());
+        assertTrue(reals.compare(one, l.power(x, zero)).nothingFits());
+        assertTrue(reals.facing(l.multiply(x, x), one).nothingFits());
+        assertTrue(reals.digits(l.multiply(x, x), 2).nothingFits());
+        assertTrue(new Counts(l).compare(Op.ADD, l.multiply(x, x), l.whole(-1)).nothingFits());
+        int any = l.divide(l.subtract(x, x), zero);
+        assertTrue(reals.compare(any, any).nothingFits());
+        assertThrows(IllegalArgumentException.class, () -> reals.settle(l.multiply(x, x), Order.SAME, l.whole(-1)));
+        // With new pairs nothing has to be real.
+        settled(true, pairs.same(l.multiply(x, x), l.whole(-1)));
+        settled(Order.SAME, reals.compare(l.whole(-1), l.whole(-1)));
+    }
+
+    /** What cancelled still has its say in which side is which. */
+    @Test
+    void whatCancelsStillCounts() {
+        int g = root(2);
+        int a = l.open(zero, l.subtract(zero, g)).first();
+        assertEquals(Set.of(Order.LESS, Order.GREATER), reals.compare(g, zero).possible());
+        // A root of g is asked for, so g is not below zero.
+        settled(Order.GREATER, reals.compare(l.add(g, l.subtract(a, a)), zero));
+        // A root of g and a root of -g cannot both be there, though either can.
+        int b = l.open(zero, g).first();
+        settled(Order.SAME, reals.compare(l.subtract(a, a), zero));
+        settled(Order.SAME, reals.compare(l.subtract(b, b), zero));
+        assertTrue(reals.compare(l.subtract(a, a), l.subtract(b, b)).nothingFits());
+        // Nor can one that was measured away.
+        reals.settle(g, Order.LESS, zero);
+        assertTrue(reals.compare(l.subtract(a, a), zero).nothingFits());
+        settled(Order.SAME, reals.compare(l.subtract(b, b), zero));
+    }
+
+    /** What was measured rests on all it mentions, for good. */
+    @Test
+    void whatCancelsInAMeasurement() {
+        int g = root(2);
+        int a = l.open(zero, l.subtract(zero, g)).first();
+        int h = root(3);
+        reals.settle(l.add(h, l.subtract(a, a)), Order.GREATER, zero);
+        settled(Order.GREATER, reals.compare(h, zero));
+        settled(Order.GREATER, reals.compare(g, zero));
+
+        // What could be anything says nothing about a pair, and is not in the way later.
+        int any = l.divide(l.subtract(g, g), zero);
+        reals.settle(any, Order.SAME, any);
+        settled(Order.GREATER, reals.compare(g, zero));
+
+        // Here only one answer was left, but k was still open by itself.
+        int k = root(5);
+        int b = l.open(zero, l.subtract(zero, k)).first();
+        reals.settle(l.add(k, l.subtract(b, b)), Order.GREATER, zero);
+        settled(Order.GREATER, reals.compare(k, zero));
+    }
+
+    /** Pairs that have nothing to do with each other do not count toward the limit together. */
+    @Test
+    void manyMayCancel() {
+        int sum = root(2);
+        for (long p : new long[] {3, 5, 7, 11, 13, 17, 19}) {
+            int r = root(p);
+            sum = l.add(sum, l.subtract(r, r));
+        }
+        assertEquals(Set.of(Order.LESS, Order.GREATER), reals.compare(sum, zero).possible());
+        assertTrue(reals.compare(l.add(sum, l.multiply(root(-1), zero)), zero).nothingFits());
+    }
+
     @Test
     void otherSelfDefinitions() {
         int golden = l.unknown();

@@ -15,7 +15,8 @@ import java.util.TreeSet;
 /**
  * The reading in which every side is a real number. The two sides of a pair are then fixed, but not which is which, so a
  * question is asked of every choice that is still open and answered with what is left. A choice covers all the pairs in
- * the question at once, which is what keeps two uses of one entry in agreement.
+ * the question at once, which is what keeps two uses of one entry in agreement. It covers what cancelled too: if some entry the
+ * question rests on is no real number, nothing fits, whatever is left of it.
  *
  * <p>Comparison is exact. Bounds are narrowed until they exclude zero or fall inside the smallest gap the values allow.
  */
@@ -54,7 +55,9 @@ public final class Reals {
         if (!open.possible().contains(order)) {
             throw new IllegalArgumentException("#" + x + " " + order + " #" + y + " is ruled out; left: " + open.possible());
         }
-        if (open.possible().size() > 1) {
+        // With one answer left there is nothing to choose, unless that is only so because of something that cancels.
+        boolean exact = algebra.meaning(x) instanceof Meaning.Exact && algebra.meaning(y) instanceof Meaning.Exact;
+        if (exact && (open.possible().size() > 1 || !shown(x, y).containsAll(rested(x, y)))) {
             ledger.record(new Ledger.Settlement(x, order, y));
         }
     }
@@ -69,7 +72,7 @@ public final class Reals {
             case Meaning.Exact e -> {
                 try {
                     Set<String> out = new TreeSet<>();
-                    for (Map<Integer, Boolean> choice : choices(e.form().sides())) {
+                    for (Map<Integer, Boolean> choice : choices(e.form().sides(), x)) {
                         out.add(decimal(e.form(), choice, digits));
                     }
                     yield Answer.of(out);
@@ -96,14 +99,17 @@ public final class Reals {
         if (b instanceof Meaning.Unsettled u) {
             return Answer.unsettled(all, u.why());
         }
-        if (!(a instanceof Meaning.Exact l) || !(b instanceof Meaning.Exact r)) {
-            return x == y ? Answer.of(Set.of(same)) : Answer.unsettled(all, "one of them could be anything");
-        }
         try {
+            if (!(a instanceof Meaning.Exact l) || !(b instanceof Meaning.Exact r)) {
+                if (choices(Set.of(), x, y).isEmpty()) {
+                    return Answer.of(Set.of());
+                }
+                return x == y ? Answer.of(Set.of(same)) : Answer.unsettled(all, "one of them could be anything");
+            }
             Set<Integer> sides = new HashSet<>(l.form().sides());
             sides.addAll(r.form().sides());
             Set<T> left = new HashSet<>();
-            for (Map<Integer, Boolean> choice : choices(sides)) {
+            for (Map<Integer, Boolean> choice : choices(sides, x, y)) {
                 left.add(question.under(l.form(), r.form(), choice));
             }
             return Answer.of(left);
@@ -114,37 +120,113 @@ public final class Reals {
 
     // ---- choices of side ----
 
-    private record Settled(Form difference, Order order) {}
+    /** What was settled, and every pair it rests on. */
+    private record Settled(Form difference, Order order, Set<Integer> rested) {}
+
+    /** The pairs still to be seen in what these come to. */
+    private Set<Integer> shown(int x, int y) {
+        Set<Integer> out = new HashSet<>();
+        for (int id : new int[] {x, y}) {
+            if (algebra.meaning(id) instanceof Meaning.Exact e) {
+                out.addAll(algebra.support(e.form().sides()));
+            }
+        }
+        return out;
+    }
+
+    /** Pairs that bear on each other, and what has been settled between them. */
+    private record Group(Set<Integer> pairs, List<Settled> settled) {}
 
     /**
-     * Every choice still open for these pairs and whatever has been settled together with them. A choice maps a pair to
-     * whether its written-first side is the greater one. That is a real-number notion, so it lives only here.
+     * Every choice still open for these pairs and for whatever bears on them. There are none if some pair that the entries asked
+     * about rest on cannot be real. A choice maps a pair to whether its written-first side is the greater one. That is a
+     * real-number notion, so it lives only here.
      */
-    private List<Map<Integer, Boolean>> choices(Set<Integer> sides) {
-        Set<Integer> pairs = new HashSet<>(algebra.support(sides));
+    private List<Map<Integer, Boolean>> choices(Set<Integer> sides, int... asked) {
+        Set<Integer> rested = rested(asked);
+        Group here = group(sides, rested);
+        // The others have nothing to do with the answer, but there has to be some choice for them.
+        Set<Integer> others = new HashSet<>(rested);
+        others.removeAll(here.pairs());
+        while (!others.isEmpty()) {
+            Group group = group(Set.of(others.iterator().next()), rested);
+            if (open(group).isEmpty()) {
+                return List.of();
+            }
+            others.removeAll(group.pairs());
+        }
+        return open(here);
+    }
+
+    /** Every pair these entries rest on, as far as it goes. */
+    private Set<Integer> rested(int... asked) {
+        Set<Integer> pairs = new HashSet<>();
+        Set<Integer> seen = new HashSet<>();
+        List<Integer> todo = new ArrayList<>();
+        for (int id : asked) {
+            todo.add(id);
+        }
+        while (!todo.isEmpty()) {
+            int id = todo.removeLast();
+            if (!seen.add(id)) {
+                continue;
+            }
+            todo.addAll(ledger.mentions(id));
+            // An unknown stands for a pair of its own if its definition has two solutions.
+            int pair = switch (ledger.entry(id)) {
+                case Entry.Opened o -> o.pair();
+                case Entry.Unknown _ -> id;
+                default -> -1;
+            };
+            if (pair >= 0 && algebra.meaning(id) instanceof Meaning.Exact && algebra.generator(pair) != null) {
+                pairs.add(pair);
+            }
+        }
+        return pairs;
+    }
+
+    /** These pairs with every settlement and every rested pair that reaches them. */
+    private Group group(Set<Integer> start, Set<Integer> rested) {
+        Set<Integer> pairs = new HashSet<>(algebra.support(start));
+        Set<Integer> reaching = new HashSet<>(rested);
         List<Settled> waiting = new ArrayList<>();
         for (Ledger.Settlement s : ledger.settlements()) {
             Form d = ((Meaning.Exact) algebra.meaning(s.left())).form()
                     .minus(((Meaning.Exact) algebra.meaning(s.right())).form());
-            waiting.add(new Settled(d, s.order()));
+            waiting.add(new Settled(d, s.order(), rested(s.left(), s.right())));
         }
         List<Settled> relevant = new ArrayList<>();
         boolean grew = true;
         while (grew) {
             grew = false;
             for (Settled s : List.copyOf(waiting)) {
-                List<Integer> theirs = algebra.support(s.difference().sides());
-                if (theirs.stream().anyMatch(pairs::contains)) {
-                    pairs.addAll(theirs);
+                boolean reaches = false;
+                for (Integer id : s.rested()) {
+                    reaches |= algebra.support(Set.of(id)).stream().anyMatch(pairs::contains);
+                }
+                if (reaches) {
+                    pairs.addAll(algebra.support(s.difference().sides()));
+                    reaching.addAll(s.rested());
                     relevant.add(s);
                     waiting.remove(s);
                     grew = true;
                 }
             }
+            for (Integer id : reaching) {
+                List<Integer> theirs = pairs.contains(id) ? List.of() : algebra.support(Set.of(id));
+                if (theirs.stream().anyMatch(pairs::contains)) {
+                    pairs.addAll(theirs);
+                    grew = true;
+                }
+            }
         }
+        return new Group(pairs, relevant);
+    }
+
+    private List<Map<Integer, Boolean>> open(Group group) {
         List<Map<Integer, Boolean>> open = new ArrayList<>();
         open.add(Map.of());
-        for (Integer id : algebra.support(pairs)) {
+        for (Integer id : algebra.support(group.pairs())) {
             Form gap = gap(id);
             List<Map<Integer, Boolean>> next = new ArrayList<>();
             for (Map<Integer, Boolean> choice : open) {
@@ -158,7 +240,7 @@ public final class Reals {
             }
             open = next;
         }
-        open.removeIf(choice -> !relevant.stream()
+        open.removeIf(choice -> !group.settled().stream()
                 .allMatch(s -> Order.of(sign(s.difference(), choice)) == s.order()));
         return open;
     }

@@ -104,6 +104,18 @@ public int power(int base, int exponent) {
         return d == null ? OptionalInt.empty() : OptionalInt.of(d);
     }
 
+    /** The entries this one mentions, an unknown's definition among them. */
+    List<Integer> mentions(int id) {
+        return switch (entry(id)) {
+            case Entry.Whole _ -> List.of();
+            case Entry.Closed c -> List.of(c.left(), c.right());
+            case Entry.Completed c -> List.of(c.total(), c.side());
+            case Entry.Acted a -> List.of(a.number(), a.value());
+            case Entry.Opened o -> List.of(o.sum(), o.product());
+            case Entry.Unknown _ -> definition(id).stream().boxed().toList();
+        };
+    }
+
     public int size() {
         return entries.size();
     }

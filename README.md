@@ -23,7 +23,7 @@ all good entries.
 
 * `NewPairs`: every opened pair is new. No side is told from its partner.
 * `Reals`: every side is a real number. The two sides are fixed but not which is which, so an answer is the set of
-  possibilities *not ruled out yet*. `settle` makes a measurement, and what rests on the same pairs then agrees with it.
+  possibilities *not ruled out yet*. Every entry it rests on has to be real, what cancels included. `settle` makes a measurement, and what rests on the same pairs then agrees with it.
 * `Counts`: an entry is so many of each of several bases. A question about values that join becomes a question about the
   numbers acting on the bases, one level down. The same code does `3 * x + 4 * x` and `2^3 * 2^4`: each is `3 + 4` of its base, written as
   an entry. So dividing by a base and taking a logarithm to it are one question.
@@ -91,6 +91,7 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 |---|---|
 | `x - x` | kept as written; reads as `0` |
 | `x = -1/x` | no real number fits; with new pairs, `x * x = -1` |
+| `x * x` or `x - x` for that `x`, among real numbers | nothing fits either, though `x` cancels |
 | `x = -1/x` and `y = -1/y`, written separately | with new pairs, `x * y` squares to `1` and is neither `1` nor `-1`: the tessarines |
 | the same three times over | the tricomplex numbers: three values with a product of zero, though no two of them have one |
 | `e = e + e * e` | with new pairs, `e * e = 0` though `e` is not `0`; `(3 + e)^3 = 27 + 27 * e`, and the last `27` is the slope of `x^3` at `3` |
