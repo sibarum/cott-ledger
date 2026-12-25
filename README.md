@@ -73,6 +73,15 @@ all good entries.
   not hold has a debt. The places are the links, and a round passes the debts along them once. Where both sides of a `*`
   change, one change times the other lands too: the corner.
 
+* `NoLaws`: assumes no law at all: not grouping, not order, not that `*` goes through `+`, and not that `0` or `1` leaves anything as it
+  was. Whole numbers are added and multiplied by their tables, and every other closing is a value of its own. Two entries are the same only
+  if the lines make them so. A completion is the one value already there that completes it, and if there is none it is a new value with
+  that one line. So `1/0` completes, to a value `ω` with `ω * 0 = 1`.
+
+  The old proof that this makes `1 = 2` went `1 = ω * 0 = ω * (2 * 0) = (ω * 2) * 0`, and the last step is grouping. Here `ω * (2 * 0)`
+  is `1` and `2 * (ω * 0)` is `2`, while `(ω * 2) * 0` is neither. The rings that the other readings use have every law, and their
+  "nothing fits" for `1/0` comes from those laws.
+
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
 
@@ -169,6 +178,16 @@ the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept
 | `2 + 2 = 5 = 3 + 3` with only the `5` free | the gap of 2 stays, wherever the middle is |
 | random flows on random links | split in one way, the two parts perpendicular |
 | `1/0` and `0/0` | nothing fits; nothing is ruled out |
+| `1/0` with no laws | a new value `ω` with `ω * 0 = 1`; `0 * ω` is not `1`, since order is not assumed; asked again, the same `ω` |
+| `ω * (2 * 0)`, `2 * (ω * 0)` and `(ω * 2) * 0`, with no laws | `1`, `2`, and neither: `1` and `2` stay apart |
+| `0/0` with no laws | could be anything |
+| `1/2` against `2/4`, with no laws | different: each is new, and lowest terms would need a law |
+| `(a + b) - b` and `(b + a) - b`, with no laws | `a`, found because it is there; the other is new |
+| `x - x`, with no laws | not `0`, since `0 + x = x` is a law; it is new, with `(x - x) + x = x` |
+| `x = x + 1`, and `x = y + 1` with `y = x + 1`, with no laws | both fit; `x` is `x + 1 + 1` and not `x + 2` |
+| `x = 1/(1/(2 * x))`, with no laws | a new value, neither `0` nor `2 * x` |
+| `x = -1/x`, with no laws | `x * x` is `-1`, as with new pairs |
+| random books of every kind of line, with no laws | none makes two different whole numbers one |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
 
 Comparison in `Reals` is exact. Bounds are narrowed until they exclude zero, or fall inside the smallest gap the values allow. Digits
@@ -176,7 +195,11 @@ are for reading only and never decide anything.
 
 ## Limits
 
-* **Ordinary arithmetic only.** `x - x` reads as `0`. COTT's own reading, where it leaves `0·x`, is not written.
+* **Ordinary arithmetic only**, but for `NoLaws`. `x - x` reads as `0`. COTT's own reading, where it leaves `0·x`, is not written.
+* **`NoLaws` says only what is the same.** It does not order, compare with real numbers or find slopes. Whether a book can ever make two
+  whole numbers one there is tested and not proved, and so the code that would say so has never run. A completion that more than one value
+  already there makes is "not settled", and one found stays found even if a second appears later. A completion with no value is new each
+  time it is asked unless an earlier one is found.
 * **Powers need a positive base** in `Counts`, and the order of powers with exponents that are not fractions is told only
   when every base leans the same way. `2^√2` against `3` is "not settled".
 * **A sum is one base to a product.** `2^√2 + 2^√2` is not seen as `2 * 2^√2` when asked by `*`. The two levels are not yet
