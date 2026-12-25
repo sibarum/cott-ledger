@@ -8,7 +8,8 @@ import java.util.stream.Collectors;
 
 /**
  * A sum of products of sides, with fractions in front. A side is known only by its id. Each product is the sorted list
- * of its ids, none of them twice, since {@link Algebra} replaces every square.
+ * of its ids. One that is a side of a pair is never there twice, since {@link Algebra} replaces its square, and any other is
+ * there fewer times than its degree.
  */
 record Form(Map<List<Integer>, Rational> terms) {
 

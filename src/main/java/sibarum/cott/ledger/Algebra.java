@@ -2,6 +2,7 @@ package sibarum.cott.ledger;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -10,16 +11,21 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.TreeSet;
 
 /**
  * Exact arithmetic with opened pairs. One rule does all the work: a side {@code a} of a pair with sum {@code s} and
  * product {@code p} has {@code a * a = s * a - p}. No pair is treated specially and none has a name.
+ *
+ * <p>An entry that mentions itself is kept the same way, whatever its degree: its highest power is so much of the lower ones. A
+ * pair is the case of degree two. {@code Kept.lean} shows that this disturbs nothing and says no more than the definition.
  */
 final class Algebra {
 
     /** More independent pairs than this in one question is reported as not settled. Work grows as a power of 2^n. */
     static final int MAX_PAIRS = 5;
+
+    /** The same limit where there are loops: a pair can come out in two ways, and a loop in as many as its degree. */
+    static final int MAX_WAYS = 1 << MAX_PAIRS;
 
     /** Larger powers than this are not multiplied out. */
     static final int MAX_POWER = 256;
@@ -28,13 +34,47 @@ final class Algebra {
     static final class TooLarge extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
-        TooLarge(int pairs) {
-            super(pairs + " independent pairs in one question; the limit is " + MAX_PAIRS);
+        TooLarge(String why) {
+            super(why);
         }
     }
 
-    /** A pair in use, by the id of the side that stands for it. {@code rank} puts what it depends on before it. */
-    record Generator(int rank, Form sum, Form product) {}
+    /**
+     * A pair or a loop in use, by the id of the side or the unknown that stands for it. {@code rank} puts what it depends on
+     * before it. Its highest power is {@code less.get(0) + less.get(1) * itself + ...}, and what comes before each lower power is
+     * known.
+     */
+    record Generator(int rank, List<Form> less) {
+
+        int degree() {
+            return less.size();
+        }
+
+        boolean isPair() {
+            return degree() == 2;
+        }
+
+        /** What the two sides of a pair close to. */
+        Form sum() {
+            return less.get(1);
+        }
+
+        Form product() {
+            return less.get(0).negate();
+        }
+
+        /** The polynomial it is a zero of, lowest power first. */
+        List<Form> polynomial() {
+            List<Form> out = new ArrayList<>(less.stream().map(Form::negate).toList());
+            out.add(Form.ONE);
+            return out;
+        }
+    }
+
+    private record Power(int id, int times) {}
+
+    /** Powers too high to keep, in terms of lower ones. */
+    private final Map<Power, Form> powers = new HashMap<>();
 
     private final Ledger ledger;
     private final Map<Integer, Generator> generators = new LinkedHashMap<>();
@@ -128,7 +168,11 @@ case Entry.Opened o -> both(meaning(o.sum()), meaning(o.product()), (s, p) -> {
     }
 
     private Form opened(int id, Form sum, Form product) {
-        generators.computeIfAbsent(id, _ -> new Generator(generators.size(), sum, product));
+        return kept(id, List.of(product.negate(), sum));
+    }
+
+    private Form kept(int id, List<Form> less) {
+        generators.computeIfAbsent(id, _ -> new Generator(generators.size(), less));
         return Form.side(id);
     }
 
@@ -177,9 +221,9 @@ private Meaning power(Form base, Form exponent) {
     }
 
     /**
-     * {@code x = f(x)} is cleared to a polynomial that must be zero. Of degree two it is a pair, opened like any other. Of
-     * degree one it is a value, and of degree zero either nothing fits or everything does. What is found must not make any
-     * division on the way one by zero, even a division that clearing turned over.
+     * {@code x = f(x)} is cleared to a polynomial that must be zero. Of degree two it is a pair, opened like any other, and of a
+     * higher degree it is kept like one. Of degree one it is a value, and of degree zero either nothing fits or everything does.
+     * What is found must not make any division on the way one by zero, even a division that clearing turned over.
      */
     private Meaning solve(int x, int definition) {
         try {
@@ -196,16 +240,19 @@ private Meaning power(Form base, Form exponent) {
                     return inverse(poly.getFirst()).isPresent() ? new Meaning.Nothing()
                             : new Meaning.Unsettled("it fits only if something is zero, which is not settled");
                 }
-                case 2, 3 -> {
+                default -> {
+                    if (poly.size() - 1 > MAX_WAYS) {
+                        return new Meaning.Unsettled("it has degree " + (poly.size() - 1) + "; the limit is " + MAX_WAYS);
+                    }
                     Optional<Form> lead = inverse(poly.getLast());
                     if (lead.isEmpty()) {
                         return new Meaning.Unsettled("the leading part may be zero");
                     }
-                    Form next = times(poly.get(poly.size() - 2), lead.get()).negate();
-                    root = poly.size() == 2 ? next : opened(x, next, times(poly.getFirst(), lead.get()));
-                }
-                default -> {
-                    return new Meaning.Unsettled("it has degree " + (poly.size() - 1) + "; only pairs can be opened");
+                    List<Form> less = new ArrayList<>();
+                    for (Form c : poly.subList(0, poly.size() - 1)) {
+                        less.add(times(c, lead.get()).negate());
+                    }
+                    root = less.size() == 1 ? less.getFirst() : kept(x, List.copyOf(less));
                 }
             }
             // Inner divisions come first, so a total is known to have a value before its side is asked about.
@@ -380,24 +427,44 @@ private Meaning power(Form base, Form exponent) {
     }
 
     private Form product(List<Integer> a, List<Integer> b) {
-        Integer twice = null;
-        for (Integer id : a) {
-            if (b.contains(id) && (twice == null || generators.get(id).rank() > generators.get(twice).rank())) {
-                twice = id;
+        List<Integer> all = new ArrayList<>(a);
+        all.addAll(b);
+        Collections.sort(all);
+        Integer high = null;
+        for (Integer id : new HashSet<>(a)) {
+            if (b.contains(id) && Collections.frequency(all, id) >= generators.get(id).degree()
+                    && (high == null || generators.get(id).rank() > generators.get(high).rank())) {
+                high = id;
             }
         }
-        if (twice == null) {
-            TreeSet<Integer> all = new TreeSet<>(a);
-            all.addAll(b);
+        if (high == null) {
             return new Form(Map.of(List.copyOf(all), Rational.ONE));
         }
-        Generator g = generators.get(twice);
-        Form square = times(g.sum(), Form.side(twice)).minus(g.product());
-        return times(product(without(a, twice), without(b, twice)), square);
+        // What is left may still be too high in something else.
+        return times(product(without(a, high), without(b, high)), power(high, Collections.frequency(all, high)));
     }
 
     private static List<Integer> without(List<Integer> ids, Integer id) {
         return ids.stream().filter(i -> !i.equals(id)).toList();
+    }
+
+    /** A power of a pair's side or a loop, at least its degree, in terms of lower ones. */
+    private Form power(int id, int times) {
+        Power key = new Power(id, times);
+        Form out = powers.get(key);
+        if (out == null) {
+            List<Form> less = generators.get(id).less();
+            out = Form.ZERO;
+            if (times == less.size()) {
+                for (int k = 0; k < less.size(); k++) {
+                    out = out.plus(times(less.get(k), new Form(Map.of(Collections.nCopies(k, id), Rational.ONE))));
+                }
+            } else {
+                out = times(power(id, times - 1), Form.side(id));
+            }
+            powers.put(key, out);
+        }
+        return out;
     }
 
     // ---- questions about one form, over all choices of side at once ----
@@ -409,12 +476,17 @@ private Meaning power(Form base, Form exponent) {
         while (!todo.isEmpty()) {
             Integer id = todo.removeLast();
             if (all.add(id)) {
-                todo.addAll(generators.get(id).sum().sides());
-                todo.addAll(generators.get(id).product().sides());
+                generators.get(id).less().forEach(f -> todo.addAll(f.sides()));
             }
         }
-        if (all.size() > MAX_PAIRS) {
-            throw new TooLarge(all.size());
+        long ways = 1;
+        for (Integer id : all) {
+            ways = Math.min(ways * generators.get(id).degree(), Integer.MAX_VALUE);
+        }
+        if (ways > MAX_WAYS) {
+            throw new TooLarge(all.stream().allMatch(id -> generators.get(id).isPair())
+                    ? all.size() + " independent pairs in one question; the limit is " + MAX_PAIRS
+                    : "pairs and loops that can come out in " + ways + " ways in one question; the limit is " + MAX_WAYS);
         }
         return all.stream().sorted(java.util.Comparator.comparingInt(i -> generators.get(i).rank())).toList();
     }
@@ -424,10 +496,14 @@ private Meaning power(Form base, Form exponent) {
         List<List<Integer>> basis = new ArrayList<>();
         basis.add(List.of());
         for (Integer id : support(f.sides())) {
-            for (List<Integer> b : List.copyOf(basis)) {
-                TreeSet<Integer> with = new TreeSet<>(b);
-                with.add(id);
-                basis.add(List.copyOf(with));
+            List<List<Integer>> before = List.copyOf(basis);
+            for (int times = 1; times < generators.get(id).degree(); times++) {
+                for (List<Integer> b : before) {
+                    List<Integer> with = new ArrayList<>(b);
+                    with.addAll(Collections.nCopies(times, id));
+                    Collections.sort(with);
+                    basis.add(List.copyOf(with));
+                }
             }
         }
         int n = basis.size();

@@ -13,7 +13,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The reading in which every side is a real number. The two sides of a pair are then fixed, but not which is which, so a
+ * The reading in which every side, and every entry that mentions itself, is a real number. The two sides of a pair are then fixed, but not which is which, so a
  * question is asked of every choice that is still open and answered with what is left. A choice covers all the pairs in
  * the question at once, which is what keeps two uses of one entry in agreement. It covers what cancelled too: if some entry the
  * question rests on is no real number, nothing fits, whatever is left of it.
@@ -24,6 +24,10 @@ public final class Reals {
 
     private final Ledger ledger;
     private final Algebra algebra;
+
+    private record Loop(int id, Map<Integer, Integer> before) {}
+
+    private final Map<Loop, RealRoots> roots = new HashMap<>();
 
     public Reals(Ledger ledger) {
         this.ledger = ledger;
@@ -72,7 +76,7 @@ public final class Reals {
             case Meaning.Exact e -> {
                 try {
                     Set<String> out = new TreeSet<>();
-                    for (Map<Integer, Boolean> choice : choices(e.form().sides(), x)) {
+                    for (Map<Integer, Integer> choice : choices(e.form().sides(), x)) {
                         out.add(decimal(e.form(), choice, digits));
                     }
                     yield Answer.of(out);
@@ -84,7 +88,7 @@ public final class Reals {
     }
 
     private interface Question<T> {
-        T under(Form x, Form y, Map<Integer, Boolean> choice);
+        T under(Form x, Form y, Map<Integer, Integer> choice);
     }
 
     private <T> Answer<T> ask(int x, int y, Set<T> all, T same, Question<T> question) {
@@ -109,7 +113,7 @@ public final class Reals {
             Set<Integer> sides = new HashSet<>(l.form().sides());
             sides.addAll(r.form().sides());
             Set<T> left = new HashSet<>();
-            for (Map<Integer, Boolean> choice : choices(sides, x, y)) {
+            for (Map<Integer, Integer> choice : choices(sides, x, y)) {
                 left.add(question.under(l.form(), r.form(), choice));
             }
             return Answer.of(left);
@@ -139,10 +143,10 @@ public final class Reals {
 
     /**
      * Every choice still open for these pairs and for whatever bears on them. There are none if some pair that the entries asked
-     * about rest on cannot be real. A choice maps a pair to whether its written-first side is the greater one. That is a
-     * real-number notion, so it lives only here.
+     * about rest on cannot be real. A choice says which one a side is, counted from the least: 0 or 1 for the side of a pair that was
+     * written first, and further for an entry that mentions itself. That is a real-number notion, so it lives only here.
      */
-    private List<Map<Integer, Boolean>> choices(Set<Integer> sides, int... asked) {
+    private List<Map<Integer, Integer>> choices(Set<Integer> sides, int... asked) {
         Set<Integer> rested = rested(asked);
         Group here = group(sides, rested);
         // The others have nothing to do with the answer, but there has to be some choice for them.
@@ -172,7 +176,7 @@ public final class Reals {
                 continue;
             }
             todo.addAll(ledger.mentions(id));
-            // An unknown stands for a pair of its own if its definition has two solutions.
+            // An unknown stands for itself if its definition has more than one solution.
             int pair = switch (ledger.entry(id)) {
                 case Entry.Opened o -> o.pair();
                 case Entry.Unknown _ -> id;
@@ -223,19 +227,17 @@ public final class Reals {
         return new Group(pairs, relevant);
     }
 
-    private List<Map<Integer, Boolean>> open(Group group) {
-        List<Map<Integer, Boolean>> open = new ArrayList<>();
+    private List<Map<Integer, Integer>> open(Group group) {
+        List<Map<Integer, Integer>> open = new ArrayList<>();
         open.add(Map.of());
         for (Integer id : algebra.support(group.pairs())) {
-            Form gap = gap(id);
-            List<Map<Integer, Boolean>> next = new ArrayList<>();
-            for (Map<Integer, Boolean> choice : open) {
-                int sign = sign(gap, choice);
-                if (sign >= 0) {
-                    next.add(with(choice, id, true));
-                }
-                if (sign > 0) {
-                    next.add(with(choice, id, false));
+            boolean pair = algebra.generator(id).isPair();
+            List<Map<Integer, Integer>> next = new ArrayList<>();
+            for (Map<Integer, Integer> choice : open) {
+                // The sides of a pair are one and the same if there is no gap between them.
+                int count = pair ? sign(gap(id), choice) + 1 : roots(id, choice).count();
+                for (int which = 0; which < count; which++) {
+                    next.add(with(choice, id, which));
                 }
             }
             open = next;
@@ -245,9 +247,23 @@ public final class Reals {
         return open;
     }
 
-    private static Map<Integer, Boolean> with(Map<Integer, Boolean> choice, int id, boolean greater) {
-        Map<Integer, Boolean> out = new HashMap<>(choice);
-        out.put(id, greater);
+    private static Map<Integer, Integer> with(Map<Integer, Integer> choice, int id, int which) {
+        Map<Integer, Integer> out = new HashMap<>(choice);
+        out.put(id, which);
+        return out;
+    }
+
+    /** The real numbers an entry that mentions itself can be, once it is chosen what it rests on. */
+    private RealRoots roots(int id, Map<Integer, Integer> choice) {
+        Map<Integer, Integer> before = new HashMap<>(choice);
+        before.keySet().retainAll(algebra.support(Set.of(id)));
+        before.remove(id);
+        Loop key = new Loop(id, Map.copyOf(before));
+        RealRoots out = roots.get(key);
+        if (out == null) {
+            out = new RealRoots(algebra, algebra.generator(id).polynomial(), f -> sign(f, key.before()));
+            roots.put(key, out);
+        }
         return out;
     }
 
@@ -259,7 +275,7 @@ public final class Reals {
 
     // ---- exact signs ----
 
-    private int sign(Form f, Map<Integer, Boolean> choice) {
+    private int sign(Form f, Map<Integer, Integer> choice) {
         if (f.isRational()) {
             return f.constant().signum();
         }
@@ -301,20 +317,24 @@ public final class Reals {
         return c[k].abs().over(c[k].abs().plus(greatest));
     }
 
-    private Interval bounds(Form f, Map<Integer, Boolean> choice, int bits) {
+    private Interval bounds(Form f, Map<Integer, Integer> choice, int bits) {
         return bounds(f, choice, bits, new HashMap<>());
     }
 
-    private Interval bounds(Form f, Map<Integer, Boolean> choice, int bits, Map<Integer, Interval> sides) {
+    private Interval bounds(Form f, Map<Integer, Integer> choice, int bits, Map<Integer, Interval> sides) {
         Interval sum = Interval.of(Rational.ZERO, bits);
         for (var term : f.terms().entrySet()) {
             Interval product = Interval.of(term.getValue(), bits);
             for (Integer id : term.getKey()) {
                 Interval side = sides.get(id);
                 if (side == null) {
-                    Interval root = bounds(gap(id), choice, bits, sides).root();
-                    side = bounds(algebra.generator(id).sum(), choice, bits, sides)
-                            .plus(choice.get(id) ? root : root.negate()).half();
+                    if (algebra.generator(id).isPair()) {
+                        Interval root = bounds(gap(id), choice, bits, sides).root();
+                        side = bounds(algebra.generator(id).sum(), choice, bits, sides)
+                                .plus(choice.get(id) == 1 ? root : root.negate()).half();
+                    } else {
+                        side = roots(id, choice).bounds(choice.get(id), bits);
+                    }
                     sides.put(id, side);
                 }
                 product = product.times(side);
@@ -325,7 +345,7 @@ public final class Reals {
     }
 
     /** Narrows until both bounds cut off to the same decimal. A value that is exactly a decimal is found by its sign. */
-    private String decimal(Form f, Map<Integer, Boolean> choice, int digits) {
+    private String decimal(Form f, Map<Integer, Integer> choice, int digits) {
         BigInteger scale = BigInteger.TEN.pow(digits);
         for (int bits = 64;; bits *= 2) {
             Interval i = bounds(f, choice, bits);

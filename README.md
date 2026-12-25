@@ -85,6 +85,9 @@ new Reals(l).compare(x, l.whole(0)).nothingFits();                // true
 new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: true
 ```
 
+An entry that mentions itself is kept by the same kind of rule, whatever its degree: `x = x^5 - 1` has `x^5 = x + 1`, and nothing
+is solved. Two entries are the same if what is left of them after that is the same.
+
 ## What the tests show
 
 | question | answer |
@@ -109,6 +112,11 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | the same with `√2` on the edge | nothing fits |
 | all zeros of `(x^2 - 2)^3 * (x - 1) * (x - 1001/1000)` | four, of which `√2` and `-√2` three times each |
 | random zeros and poles in random loops, which may cross themselves | agrees with counting where the loop crosses a line |
+| `x = x^5 - 1` | with new pairs, `x^5 = x + 1` and `1/x = x^4 - 1`; the one real number is `1.16730397826...` |
+| `x = (x^3 + 1)/3` | three real numbers fit, and `x * x - 2` is always another of them; settling both leaves one |
+| `x = 2/(x * x)` against `2^(1/3)` | same |
+| `y = y^3 - √2` against that `√2` | same, whichever side it is |
+| random loops made from known zeros | exactly the real ones fit |
 | `x = x + 1` | nothing fits, and unrelated answers do not change |
 | `x = 1/(1/(2 * x))` | nothing fits: `0` would, but for the `1/0` inside |
 | `√10` against `√2 + √3` | greater, exactly |
@@ -159,8 +167,9 @@ are for reading only and never decide anything.
 * **A sum is one base to a product.** `2^√2 + 2^√2` is not seen as `2 * 2^√2` when asked by `*`. The two levels are not yet
   combined in one question.
 * **Whole powers are multiplied out only up to `256`** in the other two readings.
-* **At most five independent pairs in one question** (`Algebra.MAX_PAIRS`). Past that the answer is "not settled".
-* **Self-definitions up to degree two.** A cubic, or unknowns defined through each other, is "not settled".
+* **At most five independent pairs in one question** (`Algebra.MAX_PAIRS`). Past that the answer is "not settled". A loop counts by
+  its degree: all that can come out differently, multiplied together, may come to `32`.
+* **Unknowns defined through each other** are "not settled", and so is a loop that runs through an opened pair.
 * **A zero that depends on the choice of sides** cannot be divided by, even for the choices where it is not zero. That is
   "not settled" too.
 * **Only `CoupledLoops` and `Together` keep the order of `*`.** The other readings take every two pairs to commute, coupled or not.

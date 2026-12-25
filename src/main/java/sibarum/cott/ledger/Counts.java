@@ -283,7 +283,7 @@ public final class Counts {
         return Map.of(new Base.Kept(x), ledger.whole(1));
     }
 
-    /** By {@code *}, a fraction is its top less its bottom, and a square root is half of what is under it. */
+    /** By {@code *}, a fraction is its top less its bottom, and a root is a half, a third and so on of what is under it. */
     private Map<Base, Integer> factor(int x) throws Stopped {
         if (!positive(x)) {
             Answer<Order> side = reals.compare(x, ledger.whole(0));
@@ -293,9 +293,17 @@ public final class Counts {
             if (e.form().isRational()) {
                 return fraction(e.form().constant(), ledger.whole(1));
             }
-            Form square = algebra.times(e.form(), e.form());
-            if (square.isRational()) {
-                return fraction(square.constant(), ledger.divide(ledger.whole(1), ledger.whole(2)));
+            Form power = algebra.times(e.form(), e.form());
+            // Only a product of sides is looked at further, since the powers of a sum grow.
+            int most = e.form().terms().size() == 1 ? Algebra.MAX_WAYS : 2;
+            for (int times = 2; times <= most; times++) {
+                if (power.isRational()) {
+                    return fraction(power.constant(), ledger.divide(ledger.whole(1), ledger.whole(times)));
+                }
+                if (power.terms().size() > 1) {
+                    break;
+                }
+                power = algebra.times(power, e.form());
             }
         }
         return Map.of(new Base.Kept(x), ledger.whole(1));
