@@ -194,24 +194,39 @@ public final class NoLaws {
             changed = false;
             open.clear();
             anything.clear();
-            Map<Integer, Integer> found = new HashMap<>();
+            // Completions that ask the same question, by the values as they stand, are one value: none is a second fit for another.
+            Map<Node, List<Integer>> questions = new HashMap<>();
             for (int id : completions) {
-                if (resolved.contains(id)) {
-                    continue;
+                if (!resolved.contains(id)) {
+                    Entry.Completed c = (Entry.Completed) ledger.entry(id);
+                    questions.computeIfAbsent(new Node(symbol(c.op()), find(entries.get(c.total())), find(entries.get(c.side()))),
+                            _ -> new ArrayList<>()).add(id);
                 }
-                int here = find(entries.get(id));
-                Set<Integer> fits = fits((Entry.Completed) ledger.entry(id), here);
+            }
+            Map<List<Integer>, Integer> found = new HashMap<>();
+            for (List<Integer> ids : questions.values()) {
+                Set<Integer> selves = new HashSet<>();
+                ids.forEach(id -> selves.add(find(entries.get(id))));
+                Set<Integer> fits = fits((Entry.Completed) ledger.entry(ids.getFirst()), selves);
                 if (fits == null) {
-                    anything.add(id);
+                    anything.addAll(ids);
                 } else if (fits.size() == 1) {
-                    found.put(id, fits.iterator().next());
+                    found.put(ids, fits.iterator().next());
                 } else if (fits.size() > 1) {
-                    open.add(id);
+                    open.addAll(ids);
+                } else if (selves.size() > 1) {
+                    // Nothing else completes them, so they are one new value.
+                    for (int id : ids) {
+                        merge(entries.get(id), entries.get(ids.getFirst()));
+                    }
+                    changed = true;
                 }
             }
             for (var e : found.entrySet()) {
-                resolved.add(e.getKey());
-                merge(entries.get(e.getKey()), e.getValue());
+                for (int id : e.getKey()) {
+                    resolved.add(id);
+                    merge(entries.get(id), e.getValue());
+                }
                 changed = true;
             }
             close();
@@ -225,17 +240,17 @@ public final class NoLaws {
     }
 
     /**
-     * The values already there, other than {@code self}, that complete {@code c}: {@code null} if every whole number does. A whole number
+     * The values already there, other than {@code selves}, that complete {@code c}: {@code null} if every whole number does. A whole number
      * completes it by the tables. Any value completes it that some closing puts together with the side to give the total.
      */
-    private Set<Integer> fits(Entry.Completed c, int self) {
+    private Set<Integer> fits(Entry.Completed c, Set<Integer> selves) {
         int side = find(entries.get(c.side()));
         int total = find(entries.get(c.total()));
         Symbol symbol = symbol(c.op());
         Set<Integer> out = new HashSet<>();
         for (var e : nodes.entrySet()) {
             Node n = e.getKey();
-            if (n.symbol() == symbol && find(n.right()) == side && find(e.getValue()) == total && find(n.left()) != self) {
+            if (n.symbol() == symbol && find(n.right()) == side && find(e.getValue()) == total) {
                 out.add(find(n.left()));
             }
         }
@@ -252,7 +267,7 @@ public final class NoLaws {
                 out.add(find(whole(t.divide(s))));
             }
         }
-        out.remove(self);
+        out.removeAll(selves);
         return out;
     }
 

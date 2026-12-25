@@ -41,6 +41,28 @@ class NoLawsTest {
     }
 
     @Test
+    void theSameQuestionTwiceIsOneValue() {
+        // Each copy is no second fit for the other, so both are what the table says, or one new value.
+        int six = l.whole(6);
+        same(l.divide(six, two), l.whole(3));
+        same(l.divide(six, two), l.whole(3));
+        int five = l.whole(5);
+        int a = l.subtract(five, zero);
+        int b = l.subtract(five, zero);
+        same(a, five);
+        same(b, five);
+        int half = l.divide(one, two);
+        same(l.divide(one, two), half);
+        assertTrue(free.show(half).startsWith("new"), free.show(half));
+        int third = l.divide(one, l.whole(3));
+        int thirdAgain = l.divide(one, l.whole(3));
+        int thirdOnceMore = l.divide(one, l.whole(3));
+        same(third, thirdAgain);
+        same(thirdAgain, thirdOnceMore);
+        differ(third, half);
+    }
+
+    @Test
     void oneOverZeroCompletes() {
         int omega = l.divide(one, zero);
         assertTrue(free.show(omega).startsWith("new"), free.show(omega));
