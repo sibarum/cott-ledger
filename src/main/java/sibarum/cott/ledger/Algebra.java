@@ -276,7 +276,7 @@ private Meaning power(Form base, Form exponent) {
         };
     }
 
-    private boolean mentions(int id, int x, Set<Integer> seen) {
+    boolean mentions(int id, int x, Set<Integer> seen) {
         if (id == x) {
             return true;
         }

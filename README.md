@@ -32,6 +32,13 @@ all good entries.
   out common divisors, so nothing has to be factored into primes. If the numbers differ on such bases, the values differ,
   and bounds on logarithms then give the order.
 
+* `Slopes`: moves one entry and says what the others do. If `x` becomes `x + s`, what mentions it becomes a series in `s`, worked
+  out exactly up to any power, with no limits and nothing small. `slopes(y, x, at, order)` gives the value, the slope, the
+  slope of the slope and so on. They are written as entries, so `Reals` and the rest can be asked about them.
+
+  The side of a pair, or an entry that mentions itself, moves so that it goes on fitting. So the slope of a root is found
+  without working out the root.
+
 * `Loops`: reads **links** and nothing else. `link(from, to, step)` says that turning by `step` from the direction of one node
   gives the direction of the next. The nodes may be unknowns with no value. Going round a loop, the links either contradict
   each other, or agree and undo themselves, or agree and leave a whole number of full turns, which is a twist.
@@ -85,6 +92,10 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 | `x = 1 - 1/x` | with new pairs, `x^3 = -1` though `x` is not `-1`; no real number fits |
 | `i = -1/i` and `r = i/r` | with new pairs, `r^4 = -1`, and `r + 1/r` squares to `2` |
 | `x = 1 + 1/x` | `1.618...` or `-0.618...` |
+| `1/x` at `2`, moved thirty times over | every slope exactly |
+| `y = x/y` at `x = 3` | slope `1/(2 * y)`, and settling which root `y` is settles the sign of its slope |
+| the same at `x = 0` | not settled: the two roots meet |
+| slopes of random entries, some of which mention themselves | agree with putting in small values, `e = e + e * e` |
 | `x = x + 1` | nothing fits, and unrelated answers do not change |
 | `x = 1/(1/(2 * x))` | nothing fits: `0` would, but for the `1/0` inside |
 | `√10` against `√2 + √3` | greater, exactly |
@@ -143,6 +154,9 @@ are for reading only and never decide anything.
 * **Links read by one pair say no more than values.** If their directions agree, the nodes could always be given values, so a twist here is
   only ever the winding round zero. Links and values are not checked against each other.
 * **`Together` needs steps whose square is a fraction**, and works out no probabilities.
+* **`Slopes` is at one place at a time.** It gives values and not formulas, and needs `x` to have a value there. Several
+  entries moving at once need small values beside it. A power's slope by its exponent needs a logarithm, and a place that
+  comes to `0/0`, as `(x * x - 4)/(x - 2)` does at `2`, is not settled even though the values around it are.
 * **No search.** Entries are worked out by one fixed method. Finding a short path between entries is not attempted, and an
   answer does not yet list the entries it relied on.
 
