@@ -84,6 +84,11 @@ all good entries.
   `t - s` is read as `t + (-s)`, so that the cancelling is carried out. Read as "what and `x` make `x`", `x - x` would be a bare `0` and
   keep nothing. A `0` as typed is one zero, `0^1`, as `1` is `0^0`: it is what `1 - 1` comes to. The values are the ordinary ones, which is proved in `LedgerMemory.lean` in `cott-lean`.
 
+  Ones are counted as well, since `1` is `0^0` and `1 * 1` is `0^(2 * 0)`. Every number as typed has one `1`, a product has those of its factors,
+  and different counts stay apart in a sum. `1^m - 1^n` is `0^(m/n)`. Dividing takes ones out and leaves the last, so `1/1` is `1`. What it did not
+  find is owed: `1/1^2` is `1`, owes a one, and times `1^2` it is `1` again. Each entry is finished before anything uses it, and what owes stands as
+  one `1` there, so `1/1^2 - 1` is `0`.
+
 * `NoLaws`: assumes no law at all: not grouping, not order, not that `*` goes through `+`, and not that `0` or `1` leaves anything as it
   was. Whole numbers are added and multiplied by their tables, and every other closing is a value of its own. Two entries are the same only
   if the lines make them so. A completion is the one value already there that completes it, and if there is none it is a new value with
@@ -199,6 +204,10 @@ the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept
 | `1/0`, `0/0` and `(5 * 0)/0`, remembering | `1` over one zero, `1`, and `5` |
 | `5/(7 - 7)`, times `7 - 7` again, remembering | `5` |
 | `0 - 0` and `2·0 - 2·0`, remembering | `0` and `2·0`: zeros that cancel stay, so the identity comes back exactly |
+| `1 * 1`, `2 * 3` and `1 * 1 + 3`, remembering | `1` with two ones, `6` with two, and `3 + 1` with the second's two ones apart |
+| `1 * 1 - 1` and `1 - 1 * 1`, remembering | `0^2` and `0^(1/2)` |
+| `1^3` over `1`, `1^2`, `1^3` and `1^4`, remembering | `1^2`, `1`, `1`, and `1` owing a one |
+| `1/1^2 - 1`, `(1/1^2) * 1^2` and `1/(1/1^2)`, remembering | `0`, `1` and `1^2` |
 | random memories closed by `+` | undone from the result and the right side: one left side, or a few where zeros may have cancelled, as `0 - 0` and `(0 + 0) - 0` are both `0` |
 | random ledgers, remembering | wherever both readings have a value, it is the same |
 | `1/0` with no laws | a new value `ω` with `ω * 0 = 1`; `0 * ω` is not `1`, since order is not assumed; asked again, the same `ω` |
@@ -219,10 +228,16 @@ are for reading only and never decide anything.
 ## Limits
 
 * **Ordinary arithmetic only**, but for `NoLaws` and `Residues`.
-* **`Residues` keeps what cancels by `+`, and not by `*`**: `7/7` and `1 * 1` are `1`. What cancels above a zero, as in `5/0 - 5/0`, is forgotten too.
-  `0` leaves nothing alone: `5 + 0` is `5` with `1` on one zero. Order and grouping change what is remembered, never the value. Not settled:
-  opened pairs, entries that mention themselves, an exponent that remembers something (but for `0` itself), and a quotient whose memory never
-  ends, such as `1/(1 + 0)`.
+* **What `Residues` forgets.** From a result and its right side, the value of the left side is always known, but not always what it remembered:
+  * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, and that is the only pair of counts that division mixes up;
+  * on zeros, ones are not counted, so `(1 * 1) * 0` is `0`, as `1 * 0` is;
+  * zeros that cancel stay, so `(0 + 0) - 0` and `0 - 0` are both `0`;
+  * a sum of different counts that cancels or divides stands as one number with one `1`, and so does what owes when it cancels;
+  * `7/7` is `1`, what cancels above a zero, as in `5/0 - 5/0`, is gone, and an exponent's ones are not kept.
+
+  Order and grouping change what is remembered, never the value, and `2 * (1^2 - 1)` is not `2 * 1^2 - 2 * 1`. `0` leaves nothing alone: `5 + 0` is `5` with
+  `1` on one zero. Not settled: opened pairs, entries that mention themselves, an exponent that remembers something (but for `0` itself), and a
+  quotient whose memory never ends, such as `1/(1 + 0)`.
 * **`NoLaws` says only what is the same.** It does not order, compare with real numbers or find slopes. Whether a book can ever make two
   whole numbers one there is tested and not proved, and so the code that would say so has never run. A completion that more than one value
   already there makes is "not settled", and one found stays found even if a second appears later. A completion with no value is new each

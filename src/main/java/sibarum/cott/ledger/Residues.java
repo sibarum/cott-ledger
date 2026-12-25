@@ -16,8 +16,12 @@ import java.util.Set;
  * <p>A 0 as typed is one zero, {@code 0^1}, just as 1 is {@code 0^0}. It is what {@code 1 - 1} comes to. So {@code 0 + 0} is two zeros,
  * {@code 5 * 0} keeps the 5, and {@code 1/0} is {@code 0^-1}. A bare 0, which remembers nothing, comes only from what cancels above a zero.
  *
- * <p>What cancels by {@code *} is not kept: {@code 7/7} is 1, and so is {@code 1 * 1}. Opened pairs and entries that mention themselves are
- * not settled.
+ * <p>Ones are counted too: {@code 1 * 1} is 1 with two ones. Every number as typed has one, since 2 is {@code 1 + 1}, so {@code 2 * 3} is 6 with
+ * two. Each entry is finished before anything uses it: {@code 1/1^2} is 1 by the time something is taken from it. Dividing takes ones out,
+ * leaves the last, and what it did not find is owed: {@code 1/1^2} owes one, and times {@code 1^2} it is 1 again.
+ *
+ * <p>What else cancels by {@code *} is not kept: {@code 7/7} is 1. How many ones an exponent has is not kept either. Opened pairs and entries
+ * that mention themselves are not settled.
  */
 public final class Residues {
 
@@ -152,12 +156,12 @@ public final class Residues {
         if (!exponent.residue().isNothing() && !exponent.equals(Memory.ZERO)) {
             return new Unsettled("the exponent remembers something, and what a power makes of that is not known");
         }
-        Rational n = exponent.at(0);
+        Rational n = exponent.equals(Memory.ZERO) ? Rational.ZERO : exponent.value().orElseThrow();
         if (!n.den().equals(BigInteger.ONE) || n.abs().compareTo(Rational.of(Algebra.MAX_POWER)) > 0) {
             return new Unsettled("only whole powers up to " + Algebra.MAX_POWER + " are multiplied out");
         }
-        Memory out = Memory.ONE;
-        for (int i = n.abs().num().intValue(); i > 0; i--) {
+        Memory out = n.signum() == 0 ? Memory.ONE : base;
+        for (int i = n.abs().num().intValue(); i > 1; i--) {
             out = out.times(base);
         }
         return n.signum() < 0 ? quotient(Memory.ONE, out) : new Exact(out);
