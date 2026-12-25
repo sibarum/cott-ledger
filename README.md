@@ -77,6 +77,13 @@ new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: tr
 |---|---|
 | `x - x` | kept as written; reads as `0` |
 | `x = -1/x` | no real number fits; with new pairs, `x * x = -1` |
+| `x = -1/x` and `y = -1/y`, written separately | with new pairs, `x * y` squares to `1` and is neither `1` nor `-1`: the tessarines |
+| the same three times over | the tricomplex numbers: three values with a product of zero, though no two of them have one |
+| `e = e + e * e` | with new pairs, `e * e = 0` though `e` is not `0`; `(3 + e)^3 = 27 + 27 * e`, and the last `27` is the slope of `x^3` at `3` |
+| two of those, `e` and `d` | `(3 + e + d)^3` has `18 * e * d`, and `18` is the slope of the slope |
+| `p = p * p` | with new pairs, neither `0` nor `1`; `p` and `1 - p` cut everything into two halves that do not touch |
+| `x = 1 - 1/x` | with new pairs, `x^3 = -1` though `x` is not `-1`; no real number fits |
+| `i = -1/i` and `r = i/r` | with new pairs, `r^4 = -1`, and `r + 1/r` squares to `2` |
 | `x = 1 + 1/x` | `1.618...` or `-0.618...` |
 | `x = x + 1` | nothing fits, and unrelated answers do not change |
 | `x = 1/(1/(2 * x))` | nothing fits: `0` would, but for the `1/0` inside |
