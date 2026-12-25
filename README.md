@@ -39,6 +39,9 @@ all good entries.
   The side of a pair, or an entry that mentions itself, moves so that it goes on fitting. So the slope of a root is found
   without working out the root.
 
+  Where a division comes to `0/0` at the place, the zeros that both parts start with are left out, and one series fits what is left. So
+  `(x * x - 4)/(x - 2)` at `2` has the value `4` and the slope `1`. The entry put there is still `0/0`: the `4` belongs to the moving.
+
 * `Loops`: reads **links** and nothing else. `link(from, to, step)` says that turning by `step` from the direction of one node
   gives the direction of the next. The nodes may be unknowns with no value. Going round a loop, the links either contradict
   each other, or agree and undo themselves, or agree and leave a whole number of full turns, which is a twist.
@@ -126,6 +129,10 @@ the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept
 | `i = -1/i` and `r = i/r` | with new pairs, `r^4 = -1`, and `r + 1/r` squares to `2` |
 | `x = 1 + 1/x` | `1.618...` or `-0.618...` |
 | `1/x` at `2`, moved thirty times over | every slope exactly |
+| `(x * x - 4)/(x - 2)` at `2`, as `x` moves | `4`, with slope `1` |
+| `x/(x * x)` at `0`, as `x` moves | nothing fits: the side has more zeros than the total |
+| `(1/x) * x` at `0`, as `x` moves | nothing fits, since it asks for `1/0` there |
+| random `(p * q)/q` at a zero of `q` | every slope is that of `p` |
 | `y = x/y` at `x = 3` | slope `1/(2 * y)`, and settling which root `y` is settles the sign of its slope |
 | the same at `x = 0` | not settled: the two roots meet |
 | slopes of random entries, some of which mention themselves | agree with putting in small values, `e = e + e * e` |
@@ -240,8 +247,9 @@ are for reading only and never decide anything.
   only ever the winding round zero. Links and values are not checked against each other.
 * **`Together` needs steps whose square is a fraction**, and works out no probabilities.
 * **`Slopes` is at one place at a time.** It gives values and not formulas, and needs `x` to have a value there. Several
-  entries moving at once need small values beside it. A power's slope by its exponent needs a logarithm, and a place that
-  comes to `0/0`, as `(x * x - 4)/(x - 2)` does at `2`, is not settled even though the values around it are.
+  entries moving at once need small values beside it. A power's slope by its exponent needs a logarithm. A `0/0` is
+  "not settled" if both parts stay zero for `64` powers, as in `(x - x)/(x - x)`, or if it is inside an opened pair or an entry that mentions
+  itself.
 * **`Around` needs a fraction in `x`** whose numbers rest on the unit's pair alone, so `x^2 - √2` is not counted, nor is anything with
   a root of `x` in it. A zero is given by a box and never as a value, even if it is a fraction.
 * **No search.** Entries are worked out by one fixed method. Finding a short path between entries is not attempted, and an
