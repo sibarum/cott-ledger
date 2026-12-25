@@ -73,6 +73,14 @@ all good entries.
   not hold has a debt. The places are the links, and a round passes the debts along them once. Where both sides of a `*`
   change, one change times the other lands too: the corner.
 
+* `Residues`: remembers what cancelled. An entry comes to a `Memory`, its value and beside it whatever `+` erased on the way, by how many
+  zeros it is on. So `3 - 3` is `0` with `3` on one zero, `5 - 5` is `0` with `5` on one, and they are not the same. A `0` that came from
+  cancelling can be divided by, and multiplying by it again gives back what was there. `Memory.undo` gives every left side a closing may have had, from the
+  result and its right side.
+
+  `t - s` is read as `t + (-s)`, so that the cancelling is carried out. Read as "what and `x` make `x`", `x - x` would be a bare `0` and
+  keep nothing. A `0` as typed is one zero, `0^1`, as `1` is `0^0`: it is what `1 - 1` comes to. The values are the ordinary ones, which is proved in `LedgerMemory.lean` in `cott-lean`.
+
 * `NoLaws`: assumes no law at all: not grouping, not order, not that `*` goes through `+`, and not that `0` or `1` leaves anything as it
   was. Whole numbers are added and multiplied by their tables, and every other closing is a value of its own. Two entries are the same only
   if the lines make them so. A completion is the one value already there that completes it, and if there is none it is a new value with
@@ -178,6 +186,14 @@ the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept
 | `2 + 2 = 5 = 3 + 3` with only the `5` free | the gap of 2 stays, wherever the middle is |
 | random flows on random links | split in one way, the two parts perpendicular |
 | `1/0` and `0/0` | nothing fits; nothing is ruled out |
+| `3 - 3` and `5 - 5`, remembering | both have the value `0`, with `3` and with `5` on one zero: different |
+| `(3 - 3) + 5`, remembering | `5`, with `3` on one zero beside it |
+| `0 + 0`, `0 * 0` and `5 * 0`, remembering | `2` on one zero, `1` on two zeros, and `5` on one zero, the same as `5 - 5` |
+| `1/0`, `0/0` and `(5 * 0)/0`, remembering | `1` over one zero, `1`, and `5` |
+| `5/(7 - 7)`, times `7 - 7` again, remembering | `5` |
+| `0 - 0` and `2·0 - 2·0`, remembering | `0` and `2·0`: zeros that cancel stay, so the identity comes back exactly |
+| random memories closed by `+` | undone from the result and the right side: one left side, or a few where zeros may have cancelled, as `0 - 0` and `(0 + 0) - 0` are both `0` |
+| random ledgers, remembering | wherever both readings have a value, it is the same |
 | `1/0` with no laws | a new value `ω` with `ω * 0 = 1`; `0 * ω` is not `1`, since order is not assumed; asked again, the same `ω` |
 | `ω * (2 * 0)`, `2 * (ω * 0)` and `(ω * 2) * 0`, with no laws | `1`, `2`, and neither: `1` and `2` stay apart |
 | `0/0` with no laws | could be anything |
@@ -195,7 +211,11 @@ are for reading only and never decide anything.
 
 ## Limits
 
-* **Ordinary arithmetic only**, but for `NoLaws`. `x - x` reads as `0`. COTT's own reading, where it leaves `0·x`, is not written.
+* **Ordinary arithmetic only**, but for `NoLaws` and `Residues`.
+* **`Residues` keeps what cancels by `+`, and not by `*`**: `7/7` and `1 * 1` are `1`. What cancels above a zero, as in `5/0 - 5/0`, is forgotten too.
+  `0` leaves nothing alone: `5 + 0` is `5` with `1` on one zero. Order and grouping change what is remembered, never the value. Not settled:
+  opened pairs, entries that mention themselves, an exponent that remembers something (but for `0` itself), and a quotient whose memory never
+  ends, such as `1/(1 + 0)`.
 * **`NoLaws` says only what is the same.** It does not order, compare with real numbers or find slopes. Whether a book can ever make two
   whole numbers one there is tested and not proved, and so the code that would say so has never run. A completion that more than one value
   already there makes is "not settled", and one found stays found even if a second appears later. A completion with no value is new each
