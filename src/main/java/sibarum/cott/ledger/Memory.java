@@ -318,6 +318,24 @@ public record Memory(SortedMap<Rational, SortedMap<Integer, Rational>> levels) {
         return Optional.of(new Memory(out));
     }
 
+    /**
+     * The same without how many ones are in it, for showing. Only on one zero it is still told whether there are any, as {@code 5 * 0} is not
+     * {@code 5 - 5}.
+     */
+    Memory withoutOnes() {
+        TreeMap<Rational, SortedMap<Integer, Rational>> out = new TreeMap<>();
+        levels.forEach((level, parts) -> {
+            Parts there = new Parts();
+            if (level.equals(Rational.ONE)) {
+                parts.forEach((n, r) -> there.add(n > 0 ? 1 : 0, r));
+            } else {
+                there.add(level.signum() > 0 && sum(parts).equals(Rational.ONE) ? 0 : 1, sum(parts));
+            }
+            out.put(level, there);
+        });
+        return new Memory(out);
+    }
+
     /** As {@code 5 with 2 ones + 7 on 1 zero}. */
     @Override
     public String toString() {

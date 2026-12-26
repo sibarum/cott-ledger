@@ -41,7 +41,31 @@ class TurnsTest {
         // What a power did, a root undoes.
         says("-1", "(1^2)^(1/4)");
         says("-1", "((-1)*(-1))^(1/2)");
-        says("-3*1  ~  -3", "((-3)^2)^(1/2)");
+        says("-3", "((-3)^2)^(1/2)");
+    }
+
+    /** {@code 1*1} is one with two ones in it, which has not turned, and {@code 1^2} has turned twice. Only turns are shown, and what is shown turns the same when typed again. */
+    @Test
+    void onesAreNotTurns() {
+        says("1", "1*1");
+        says("1^2  ~  1", "1^2");
+        says("same", "1*1 =? 1^2");
+        says("1", "(1*1)^(1/4)");
+        says("-1", "(1^2)^(1/4)");
+        says("1^(-2)  ~  1", "1/1^2");
+        says("1", "1/(1*1)");
+        says("3*1^2  ~  3", "3*1^2");
+        says("1", "1^0");
+        says("3", "3*1^(0/2)");
+        says("1", "1^(1/4)/1^(1/4)");
+        for (String typed : new String[] {"1*1", "1^2", "1*1*1", "1*1*1*1*1", "2^3^2", "1/(1*1*1)", "1^5", "1^(-3)", "2*1^(5/4)", "(1*1)^3"}) {
+            String shown = c.enter(typed).replaceAll("  ~  .*", "");
+            assertEquals(c.enter(typed), c.enter(shown), typed);
+            // A 1 as typed is one turn if a power is taken of it, though what it is shown for had not turned.
+            if (!shown.equals("1")) {
+                assertEquals(c.enter("(" + typed + ")^(1/4)"), c.enter("(" + shown + ")^(1/4)"), typed);
+            }
+        }
     }
 
     @Test
@@ -104,10 +128,9 @@ class TurnsTest {
     void aRootUndoesAPower() {
         for (int top = -9; top <= 9; top++) {
             for (int bottom = 2; bottom <= 5; bottom++) {
-                // Whole turns that no part was ever taken of are shown by their ones, as 1^2 is.
-                for (int n = 2; n <= 4 && top % bottom != 0; n++) {
+                for (int n = 2; n <= 4; n++) {
                     String x = "3*1^(" + top + "/" + bottom + ")";
-                    assertEquals(c.enter(x).replace("-3*1  ~  -3", "-3"), c.enter("((" + x + ")^" + n + ")^(1/" + n + ")").replace("-3*1  ~  -3", "-3"), x + ", " + n);
+                    assertEquals(c.enter(x), c.enter("((" + x + ")^" + n + ")^(1/" + n + ")"), x + ", " + n);
                 }
             }
         }

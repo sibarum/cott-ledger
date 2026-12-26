@@ -141,9 +141,13 @@ class ReadingsTest {
         reads("0^2  ~  0", "0*0");
         reads("0^2  ~  0", "1*1 - 1");
         reads("0^(1/2)  ~  0", "1 - 1*1");
-        reads("6*1  ~  6", "2*3");
-        reads("1^2  ~  1", "1*1");
-        reads("1/1^2  ~  1", "1/1^2");
+        // How many ones were counted is not shown.
+        reads("6", "2*3");
+        reads("1", "1*1");
+        reads("5", "5*1*1*1*1*1");
+        reads("1", "1/1^2");
+        reads("7", "1 + 2*3");
+        reads("5*0  ~  0", "5*1*0");
         // Above a zero there is no number at all.
         reads("1/0", "1/0");
         reads("5/7/0", "5/(7 - 7)");
@@ -250,12 +254,12 @@ class ReadingsTest {
     @Test
     void powersTooLongToWriteStay() {
         String shown = readings.show(write("((2^256)^256)^256"));
-        assertTrue(shown.matches("\\(\\(\\d{78}\\*1\\^255\\)\\^256\\)\\^256  ~  \\d\\.\\d{11}\\.\\.\\.\\*10\\^5050445"), shown);
+        assertTrue(shown.matches("\\(\\d{78}\\^256\\)\\^256  ~  \\d\\.\\d{11}\\.\\.\\.\\*10\\^5050445"), shown);
         // 3^-100 is about 1.94*10^-48.
         assertTrue(readings.show(write("1/3^100")).endsWith("  ~  1.94032521748...*10^-48"), readings.show(write("1/3^100")));
     }
 
-    /** What is written, written to a ledger, is written the same and remembers the same. Equal memories are written the same. */
+    /** What is written, written to a ledger, is written the same and remembers the same but for its ones. Equal memories are written the same. */
     @Test
     void theExactReadingIsTheValue() {
         Random random = new Random(5);
@@ -295,11 +299,12 @@ class ReadingsTest {
                 assertEquals(r, new Readings(again).read(back), exact);
                 if (m.isSettled()) {
                     Memory was = m.possible().iterator().next();
+                    Memory shown = was.withoutOnes();
                     if (was.levels().keySet().stream().allMatch(n -> n.den().equals(BigInteger.ONE))) {
-                        assertEquals(m, new Residues(again).read(back), exact);
+                        assertEquals(was.withoutOnes(), new Residues(again).read(back).possible().iterator().next().withoutOnes(), exact);
                     }
-                    Memory before = seen.putIfAbsent(exact, was);
-                    assertTrue(before == null || before.equals(was), exact);
+                    Memory before = seen.putIfAbsent(exact, shown);
+                    assertTrue(before == null || before.equals(shown), exact);
                     remembered++;
                 } else {
                     endless++;

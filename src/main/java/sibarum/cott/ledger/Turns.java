@@ -23,7 +23,8 @@ final class Turns {
     private static final int MAX_DEGREE = 64;
     private static final Rational HALF = Rational.of(1, 2);
 
-    /** {@code size^(1/degree)}, turned by {@code turn}. {@code parted} is whether a part of a turn was ever asked for. */
+    /** {@code size^(1/degree)}, turned by {@code turn}. {@code parted} is whether it came from a power of 1, or from
+     * a part of what had turned. */
     private record Turned(Rational size, int degree, Rational turn, boolean parted) {
 
         static Turned of(Rational r) {
@@ -95,7 +96,7 @@ final class Turns {
         return t.degree() == 1 ? write(t.size()) : ledger.power(write(t.size()), write(Rational.of(1, t.degree())));
     }
 
-    /** Whether two entries have the same value. Empty if neither ever took a part of a turn, or one is not known here. */
+    /** Whether two entries have the same value. Empty if neither is written by turns, or one is not known here. */
     Optional<Boolean> same(int x, int y) {
         Optional<Turned> a = read(x);
         Optional<Turned> b = read(y);
@@ -109,8 +110,8 @@ final class Turns {
     }
 
     /**
-     * How to write an entry that took a part of a turn: its magnitude and its turns, all of them, and about what number it is if it is a real one.
-     * Empty for any other entry, and for what is just a fraction with no whole turns to tell of.
+     * How to write what came from a power of 1, or a part of what had turned: its magnitude and its turns, all of them, and about what number it is if it is a real one.
+     * Empty for any other entry, and for what is half a turn round, which a sign says.
      */
     Optional<String> show(int x, Readings readings) {
         Optional<Turned> t = read(x).filter(Turned::parted).filter(r -> !r.size().isZero());
@@ -119,8 +120,11 @@ final class Turns {
         }
         Rational turn = t.get().turn();
         boolean real = isWhole(turn.times(Rational.of(2)));
-        if (turn.isZero() || turn.equals(HALF)) {
+        if (turn.equals(HALF)) {
             return Optional.empty();
+        }
+        if (turn.isZero()) {
+            return Optional.of(readings.read(size(t.get())).possible().iterator().next().toString());
         }
         String size = t.get().degree() == 1 ? t.get().size().toString() : readings.read(size(t.get())).possible().iterator().next().exact();
         String power = "1^" + (isWhole(turn) && turn.signum() > 0 ? turn : "(" + turn + ")");
@@ -139,7 +143,7 @@ final class Turns {
     /** As the base of a power, where a 1 is one turn. */
     private Optional<Turned> base(int id) {
         return ledger.entry(id) instanceof Entry.Whole w && w.value().equals(BigInteger.ONE)
-                ? Optional.of(new Turned(Rational.ONE, 1, Rational.ONE, false)) : read(id);
+                ? Optional.of(new Turned(Rational.ONE, 1, Rational.ONE, true)) : read(id);
     }
 
     private Optional<Turned> read(int id) {

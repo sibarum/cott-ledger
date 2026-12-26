@@ -36,12 +36,12 @@ class CalculatorTest {
 
     @Test
     void theOrderOfOperations() {
-        says("-9*1  ~  -9", "-3^2");
-        says("9*1  ~  9", "(-3)^2");
-        says("512*1^8  ~  512", "2^3^2");
-        says("1 + 6*1  ~  7", "1 + 2 * 3");
+        says("-9", "-3^2");
+        says("9", "(-3)^2");
+        says("512", "2^3^2");
+        says("7", "1 + 2 * 3");
         says("1/2  ~  0.5", "2^-1");
-        says("-6*1  ~  -6", "2 * -3");
+        says("-6", "2 * -3");
         says("-1", "2 -3");
         says("1", "8/4/2");
         says("3/10  ~  0.3", "0.1 + 0.2");
@@ -84,7 +84,7 @@ class CalculatorTest {
         says("no ordinary value fits q, so the laws are not used there", "q = q + 1");
         // 0 is one zero, so that many of it go into itself once.
         says("1", "0/0");
-        says("25*1  ~  25", "(2 + 3)^2");
+        says("25", "(2 + 3)^2");
     }
 
     @Test

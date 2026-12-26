@@ -99,14 +99,14 @@ all good entries.
   |---|---|---|
   | `2 + 3` | `5` | |
   | `3/6` | `1/2` | `0.5` |
-  | `2 * 3` | `6*1` | `6` |
+  | `2 * 3` | `6` | |
   | `3 - 3 + 5` | `5 + (3 - 3)` | `5` |
   | `1/(1 + 0)` | `1/(1 + 0)` | `1` |
   | `1/0` | `1/0` | no number |
   | `8^(1/2)` | `2*2^(1/2)` | `2.82842712474...` |
   | `x` with `x = 1 + 1/x` | `(1 + 5^(1/2))/2` or `(1 - 5^(1/2))/2` | `1.61803398874...` or `-0.618033988749...` |
 
-  The exact one keeps the zeros and ones that `Residues` does, and says so as an expression. Written to a ledger again, it is read the same. A quotient
+  The exact one keeps the zeros that `Residues` does, and says so as an expression. How many ones were counted is not shown. Written to a ledger again, it is read the same. A quotient
   that never ends is left as it is, and times what is under it, it is what is over it. Added to something, it stays beside it, so
   `1/(1 + 0) - 1/(1 + 0)` is kept as written.
 
@@ -192,10 +192,10 @@ no ordinary value fits w, so the laws are not used there
 > 5 - 5
 5 - 5  ~  0
 > 1 + 2*3
-1 + 6*1  ~  7
+7
 ```
 
-* What comes to a number is read exactly, with the zeros and ones that are left, and then about what decimal it is, unless it is a plain
+* What comes to a number is read exactly, with the zeros that are left, and then about what decimal it is, unless it is a plain
   whole number. What is said by names is given in terms of them, and so is anything whose order may matter. Questions with `=?` are about
   the ordinary values, so `5 - 5 =? 0` is `same`, and `0/0 =? 1` is not settled though `0/0` reads as `1`.
 
@@ -212,6 +212,8 @@ no ordinary value fits w, so the laws are not used there
 * A power of `1` is so many turns: `1^(1/4)` is a quarter turn, the same as `(-1)^(1/2)`, and `1^(1/2)` is `-1`. A negative number is half a turn round, and
   any other, a `1` that is not under a power too, has not turned. `*` adds turns, `/` takes them away and powers multiply them (`Turns`). Whole turns are kept:
   `(1^(1/4))^4` is `1^1  ~  1`. `=?` asks about values, so `1^(5/4) =? 1^(1/4)` is `same`.
+
+  Ones that were only multiplied are not turns: `1*1` is shown as `1`, and `(1*1)^(1/4)` is `1`, while `1^2` is two turns and `(1^2)^(1/4)` is `-1`.
 
   A root undoes a power, turns and all. So `((-3)^2)^(1/2)` is `-3` and not `3`, while `9^(1/2)` is `3`. A sum forgets how its parts turned, and turns
   are not known of an unknown. A part of a turn in a sum is shown as a power of `-1`: `3 + 4*1^(1/4)` is `3 + 4 (-1)^(1/2)`. There, turns other than quarters are
@@ -325,13 +327,13 @@ no ordinary value fits w, so the laws are not used there
 | `3 - 3` and `5 - 5`, remembering | both have the value `0`, with `3` and with `5` on one zero: different |
 | `(3 - 3) + 5`, remembering | `5`, with `3` on one zero beside it |
 | `0 + 0`, `0 * 0`, `5 - 5` and `5 * 0`, remembering | `2` on one zero, `1` on two zeros, `5` on one zero, and the same with a one |
-| `1/0`, `0/0`, `(5 * 0)/0` and `((1 * 1) * 0)/0`, remembering | `1` over one zero, `1`, `5`, and `1^2` |
+| `1/0`, `0/0`, `(5 * 0)/0` and `((1 * 1) * 0)/0`, remembering | `1` over one zero, `1`, `5`, and `1 * 1` |
 | `5/(7 - 7)`, times `7 - 7` again, remembering | `5` |
 | `0 - 0` and `2·0 - 2·0`, remembering | `0` and `2·0`: zeros that cancel stay, so the identity comes back exactly |
 | `1 * 1`, `2 * 3` and `1 * 1 + 3`, remembering | `1` with two ones, `6` with two, and `3 + 1` with the second's two ones apart |
 | `1 * 1 - 1` and `1 - 1 * 1`, remembering | `0^2` and `0^(1/2)` |
-| `1^3` over `1`, `1^2`, `1^3` and `1^4`, remembering | `1^2`, `1`, `1`, and `1` owing a one |
-| `1/1^2 - 1`, `(1/1^2) * 1^2` and `1/(1/1^2)`, remembering | `0`, `1` and `1^2` |
+| `1^3` over `1`, `1^2`, `1^3` and `1^4`, remembering | `1 * 1`, `1`, `1`, and `1` owing a one |
+| `1/1^2 - 1`, `(1/1^2) * 1^2` and `1/(1/1^2)`, remembering | `0`, `1` and `1 * 1` |
 | random memories closed by `+` | undone from the result and the right side: one left side, or a few where zeros may have cancelled, as `0 - 0` and `(0 + 0) - 0` are both `0` |
 | random ledgers, remembering | wherever both readings have a value, it is the same |
 | `1/0` with no laws | a new value `ω` with `ω * 0 = 1`; `0 * ω` is not `1`, since order is not assumed; asked again, the same `ω` |

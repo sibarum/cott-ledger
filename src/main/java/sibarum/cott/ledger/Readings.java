@@ -23,8 +23,8 @@ import java.util.stream.Stream;
  * Every value read in one way or two: exactly, as the simplest expression in whole numbers, and unless that is a plain whole number, as about
  * what decimal it is.
  *
- * <p>The exact one keeps the zeros and ones of {@link Memory}. So {@code 5 - 5} is {@code 5 - 5}, about 0, while {@code 1 - 1} is {@code 0}.
- * Written to a ledger again it remembers the same, and two entries that remember the same are written the same.
+ * <p>The exact one keeps the zeros of {@link Memory}, and not how many ones it counted. So {@code 5 - 5} is {@code 5 - 5}, about 0, while {@code 1 - 1} is {@code 0}.
+ * Written to a ledger again it remembers the same but for the ones, and two entries that remember the same are written the same.
  *
  * <p>A quotient that would go on for ever is not worked out: {@code 1/(1 + 0)} is that, as it is, and about 1. Times what is under it, it is what
  * is over it.
@@ -489,8 +489,9 @@ public final class Readings {
 
     // ---- a memory, written ----
 
-    /** The shortest sum that remembers just this. */
-    private static Piece text(Memory m) {
+    /** The shortest sum that remembers just this, but for how many ones are in it. */
+    private static Piece text(Memory all) {
+        Memory m = all.withoutOnes();
         if (m.isNothing()) {
             // Only what cancels above a zero leaves nothing at all.
             return new Piece("1/0 - 1/0", SUM);
@@ -520,33 +521,21 @@ public final class Readings {
         return out;
     }
 
-    /** One amount with so many zeros and ones. A number as typed has one 1, and dividing by 1 takes that out. */
+    /** One amount with so many zeros. What is on one zero with no {@code ones} cancelled there, and otherwise there is one. */
     private static Piece amount(Rational level, int ones, Rational r) {
-        boolean one = r.equals(Rational.ONE);
         if (level.isZero()) {
-            return ones == 1 ? new Piece(r.toString(), r.signum() < 0 ? SUM : r.den().equals(BigInteger.ONE) ? ONE_THING : PRODUCT)
-                    : ones < 1 ? new Piece(r + "/" + ones(1 - ones), PRODUCT)
-                    : one ? new Piece(ones(ones), POWER) : new Piece(r + "*" + ones(ones - 1), PRODUCT);
+            return new Piece(r.toString(), r.signum() < 0 ? SUM : r.den().equals(BigInteger.ONE) ? ONE_THING : PRODUCT);
         }
-        if (level.signum() > 0) {
-            String zeros = zeros(level);
-            if (ones >= 1) {
-                return new Piece(amount(Rational.ZERO, ones, r).text() + "*" + zeros, PRODUCT);
-            }
-            if (one) {
-                return ones == 0 ? new Piece(zeros, zeros.equals("0") ? ONE_THING : POWER) : new Piece(zeros + "/" + ones(-ones), PRODUCT);
-            }
-            if (ones == 0 && level.equals(Rational.ONE)) {
-                return new Piece(r.equals(Rational.of(2)) ? "0 + 0" : r + (r.signum() < 0 ? " + " : " - ") + r.abs(), SUM);
-            }
-            return new Piece(r + "*" + zeros + "/" + ones(1 - ones), PRODUCT);
+        if (level.signum() < 0) {
+            return new Piece(r + "/" + zeros(level.negate()), PRODUCT);
         }
-        String over = "/" + zeros(level.negate());
-        return new Piece(ones >= 1 ? amount(Rational.ZERO, ones, r).text() + over : r + over + "/" + ones(1 - ones), PRODUCT);
-    }
-
-    private static String ones(int n) {
-        return n == 1 ? "1" : "1^" + n;
+        if (ones > 0) {
+            return new Piece(r + "*" + zeros(level), PRODUCT);
+        }
+        if (r.equals(Rational.ONE)) {
+            return new Piece(zeros(level), level.equals(Rational.ONE) ? ONE_THING : POWER);
+        }
+        return new Piece(r.equals(Rational.of(2)) ? "0 + 0" : r + (r.signum() < 0 ? " + " : " - ") + r.abs(), SUM);
     }
 
     private static String zeros(Rational n) {
