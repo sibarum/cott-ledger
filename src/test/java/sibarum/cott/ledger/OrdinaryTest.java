@@ -464,6 +464,51 @@ class OrdinaryTest {
         }
     }
 
+    /** One over {@code a + b * j}, for random {@code a} and {@code b} in ordinary unknowns, against what it is known to be. */
+    @Test
+    void dividesByMixtures() {
+        Random random = new Random(9);
+        for (int square = -1; square < 2; square++) {
+            for (int round = 0; round < 40; round++) {
+                Ledger book = new Ledger();
+                int j = book.unknown();
+                int k = book.unknown();
+                int s = book.whole(square);
+                book.equate(book.multiply(j, j), s);
+                if (square < 0) {
+                    book.equate(book.multiply(k, k), s);
+                    book.equate(book.multiply(j, k), book.subtract(book.whole(0), book.multiply(k, j)));
+                } else {
+                    book.differ(j, s);
+                    book.differ(j, book.whole(-square));
+                }
+                List<Integer> made = new ArrayList<>(List.of(book.unknown(), book.unknown(), book.whole(1), book.whole(-2)));
+                for (int n = 0; n < 5; n++) {
+                    int p = made.get(random.nextInt(made.size()));
+                    int q = made.get(random.nextInt(made.size()));
+                    made.add(random.nextInt(3) == 0 ? book.multiply(p, q) : random.nextBoolean() ? book.add(p, q) : book.subtract(p, q));
+                }
+                int a = made.get(random.nextInt(made.size()));
+                int b = made.get(random.nextInt(made.size()));
+                int bj = book.multiply(b, j);
+                int all = book.add(a, bj);
+                int by = book.divide(book.whole(1), all);
+                int size = book.subtract(book.multiply(a, a), book.multiply(book.multiply(b, b), s));
+                int known = book.divide(book.subtract(a, bj), size);
+                Ordinary read = new Ordinary(book);
+                assertNull(read.clash());
+                String where = "square " + square + ", round " + round + ": " + read.read(by) + " against " + read.read(known);
+                if (read.same(size, book.whole(0)).equals(Answer.of(Set.of(true)))) {
+                    assertEquals(Ordinary.Kind.NEW, read.read(by).kind(), where);
+                } else {
+                    assertEquals(Answer.of(Set.of(true)), read.same(by, known), where);
+                    assertEquals(Answer.of(Set.of(true)), read.same(book.multiply(all, by), book.whole(1)), where);
+                    assertEquals(Answer.of(Set.of(true)), read.same(book.multiply(by, all), book.whole(1)), where);
+                }
+            }
+        }
+    }
+
     private static Rational[] two(long a, long b) {
         return new Rational[] {Rational.of(a), Rational.of(b)};
     }

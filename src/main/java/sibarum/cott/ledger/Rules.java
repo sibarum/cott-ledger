@@ -21,6 +21,8 @@ final class Rules {
     /** More terms than this written down in finding rules, or longer words, and it stops. */
     private static final int MAX_STEPS = 20_000;
     private static final int MAX_WORD = 10;
+    private static final int MAX_POWERS = 8;
+    private static final int MAX_WORDS = 64;
 
     /** A letter that no ledger has, for what undoes something. */
     private static final int SPARE = Integer.MAX_VALUE;
@@ -99,6 +101,125 @@ final class Rules {
         Words out = undoing(w).reduce(t);
         return !out.letters().contains(SPARE) && reduce(out.times(w)).equals(Words.ONE) && reduce(w.times(out)).equals(Words.ONE)
                 ? Optional.of(out) : Optional.empty();
+    }
+
+    /** {@code top} over {@code bottom}, which is ordinary and has to be other than zero. */
+    record Over(Words top, Poly bottom) {}
+
+    /**
+     * What undoes {@code w} wherever something ordinary is not zero. If the powers of {@code w} up to some {@code n} are not independent, as
+     * in {@code a + b * w + c * w^2 = 0}, then {@code w} times {@code -(b + c * w)} is {@code a}, from either side.
+     */
+    Optional<Over> reciprocalIf(Words w) {
+        try {
+            List<Map<List<Integer>, Poly>> rows = new ArrayList<>();
+            List<List<Integer>> pivots = new ArrayList<>();
+            List<List<Poly>> made = new ArrayList<>();
+            List<Words> powers = new ArrayList<>();
+            Words power = Words.ONE;
+            for (int n = 0; n <= MAX_POWERS; n++) {
+                powers.add(power);
+                Map<List<Integer>, Poly> row = byWord(power);
+                List<Poly> by = new ArrayList<>(java.util.Collections.nCopies(MAX_POWERS + 1, Poly.ZERO));
+                by.set(n, Poly.ONE);
+                for (int k = 0; k < rows.size(); k++) {
+                    Poly here = row.get(pivots.get(k));
+                    if (here != null) {
+                        Poly there = rows.get(k).get(pivots.get(k));
+                        Map<List<Integer>, Poly> next = new HashMap<>();
+                        row.forEach((word, p) -> next.put(word, p.times(there)));
+                        rows.get(k).forEach((word, p) -> next.merge(word, p.times(here).scale(Rational.of(-1)), Poly::plus));
+                        next.values().removeIf(Poly::isZero);
+                        row = next;
+                        for (int j = 0; j <= n; j++) {
+                            by.set(j, by.get(j).times(there).minus(made.get(k).get(j).times(here)));
+                        }
+                        if (row.values().stream().anyMatch(Rules::isLong) || by.stream().anyMatch(Rules::isLong)) {
+                            return Optional.empty();
+                        }
+                        Poly shared = shared(row.values(), shared(by, Poly.ZERO));
+                        row.replaceAll((_, p) -> Basis.divide(p, shared));
+                        by.replaceAll(p -> Basis.divide(p, shared));
+                    }
+                }
+                if (row.isEmpty()) {
+                    return over(w, powers, by);
+                }
+                if (row.size() > MAX_WORDS) {
+                    return Optional.empty();
+                }
+                Map<List<Integer>, Poly> found = row;
+                // A number is best to go by, as it is never zero.
+                pivots.add(row.keySet().stream().min(java.util.Comparator.<List<Integer>>comparingInt(t -> found.get(t).terms().size())
+                        .thenComparing(t -> !found.get(t).isNumber()).thenComparing(Object::toString)).orElseThrow());
+                // Otherwise the numbers in front get twice as long with every row.
+                Rational size = row.get(pivots.getLast()).whole();
+                row.replaceAll((_, p) -> p.scale(size));
+                by.replaceAll(p -> p.scale(size));
+                rows.add(row);
+                made.add(by);
+                power = reduce(power.times(w));
+            }
+        } catch (Algebra.TooLarge e) {
+            // Nothing is claimed then.
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isLong(Poly p) {
+        return p.terms().size() > MAX_WORDS;
+    }
+
+    private Optional<Over> over(Words w, List<Words> powers, List<Poly> by) {
+        Words top = Words.ZERO;
+        for (int k = 1; k < powers.size(); k++) {
+            top = top.minus(Words.of(by.get(k)).times(powers.get(k - 1)));
+        }
+        Over out = lowest(reduce(top), by.getFirst());
+        Words bottom = Words.of(out.bottom());
+        return !reduce(bottom).isZero() && reduce(out.top().times(w).minus(bottom)).isZero()
+                && reduce(w.times(out.top()).minus(bottom)).isZero() ? Optional.of(out) : Optional.empty();
+    }
+
+    /** The same fraction, with nothing in both parts, and whole numbers below, the first of them above zero. */
+    static Over lowest(Words top, Poly bottom) {
+        if (bottom.isZero()) {
+            return new Over(top, bottom);
+        }
+        Map<List<Integer>, Poly> parts = byWord(top);
+        Poly shared = shared(parts.values(), bottom);
+        Poly below = Basis.divide(bottom, shared);
+        Rational by = below.whole();
+        Words sign = Words.of(below);
+        if (sign.terms().get(sign.lead()).signum() < 0) {
+            by = by.negate();
+        }
+        Words out = Words.ZERO;
+        for (var e : parts.entrySet()) {
+            Words word = new Words(Map.of(new Words.Term(Map.of(), e.getKey()), by));
+            out = out.plus(Words.of(Basis.divide(e.getValue(), shared)).times(word));
+        }
+        return new Over(out, below.scale(by));
+    }
+
+    private static Map<List<Integer>, Poly> byWord(Words w) {
+        Map<List<Integer>, Poly> out = new HashMap<>();
+        w.terms().forEach((t, c) -> out.merge(t.word(), new Poly(Map.of(t.ordinary(), c)), Poly::plus));
+        return out;
+    }
+
+    /** What goes into all of these and {@code with}, where zero says nothing. */
+    private static Poly shared(Collection<Poly> polys, Poly with) {
+        Poly out = with;
+        for (Poly p : polys) {
+            if (out.isNumber() && !out.isZero()) {
+                return Poly.ONE;
+            }
+            out = p.isZero() ? out : out.isZero() ? p : Basis.gcd(out, p);
+            // The numbers in front say nothing, and would only get longer.
+            out = out.scale(out.whole());
+        }
+        return out.isNumber() ? Poly.ONE : out;
     }
 
     /** Whether nothing can undo {@code w}. */

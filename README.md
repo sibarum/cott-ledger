@@ -331,6 +331,8 @@ no ordinary value fits w, so the laws are not used there
 | `e^2 = 0` and `e` differs from `0`, ordinary | `1/(1 + e)` is `1 - e`, and `1/e` is new |
 | `h^2 = 1` and `h` differs from `1` and `-1`, ordinary | `(1 + h) * (1 - h)` is `0`, and `1/(1 + h)` is new |
 | random expressions in either, with divisions | agree with such numbers worked out by their two parts |
+| `1/(x + e)` and `1/(x + i)`, with `i` of the quaternions, ordinary | `(x - e)/x^2` if `x` is not `0`, and `(x - i)/(x^2 + 1)` if `x^2 + 1` is not |
+| one over random mixtures of ordinary unknowns and `e`, `h` or `i` | agrees with the known formulas |
 | `x * y` differs from `y * x`, ordinary | order matters for `x` and `y`, and grouping still holds |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
 
@@ -344,7 +346,7 @@ are for reading only and never decide anything.
   cannot hold together and stops using the laws for the unknowns in it. There can be more than one such set, and which is taken depends on
   the order of the lines. If it cannot tell which unknowns are to blame, none is ordinary any more.
 * **Where order matters, `Ordinary` may stop early.** Rules for words can go on for ever, and it stops after so much work. What it says still holds,
-  but more is then "not settled". There it divides only by what it can find something to undo, and works out whole powers only. Lines that
+  but more is then "not settled". There it divides only by what it can find something to undo, by its rules or from the first eight powers of it, and works out whole powers only. Lines that
   numbers do fit are never read as being about order, even if both orders are written. Two values that no numbers fit are not taken to
   commute unless a line says so, not even two dual numbers.
 * **`Ordinary` knows little about powers** that are not whole: `2^(1/2)` squares to `2`, but `2^(1/2) * 3^(1/2)` against `6^(1/2)` is not settled,

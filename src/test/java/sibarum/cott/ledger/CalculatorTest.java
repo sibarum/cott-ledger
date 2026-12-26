@@ -263,7 +263,7 @@ class CalculatorTest {
         says("not settled: they can be the same or different", "x e = 0 ?");
         says("", "x != 0");
         says("different", "x e = 0 ?");
-        says("(1/x) - (1/x)^2 e", "1/(x + e)");
+        says("(x - e)/x^2", "1/(x + e)");
     }
 
     @Test
@@ -278,6 +278,38 @@ class CalculatorTest {
         says("", ":clear");
         says("", "h^2 = 1");
         says("1 or -1", "h");
+    }
+
+    @Test
+    void dividingByAMixture() {
+        says("no ordinary value fits e" + ORDER, "$D()");
+        says("(x - e)/x^2, if x is not 0", "1/(x + e)");
+        says("1", "(x + e)/(x + e)");
+        // What stands before e is the slope.
+        says("same, if x^2 + 1 is not 0", "(x + e)^3/(1 + (x + e)^2) = x^3/(1 + x^2) + e (3x^2 + x^4)/(1 + x^2)^2 ?");
+        says("no ordinary value fits f" + ORDER, "f = 1/(x + e)");
+        says("(x - e)/x^2, if x is not 0", "f");
+        says("1 + e", "1 + e");
+        // Only what divides is new, and not what it divides by.
+        says("no ordinary value fits g, so the laws are not used there", "g = 1/e");
+        says("", "n = (x e + x)/(1 + e)");
+        says("x", "n");
+        says("0", "e^2");
+        says("no ordinary value fits f, so the laws are not used there", "x = 0");
+        says("1/(0 + e) (not an ordinary value)", "1/(x + e)");
+        says("", ":clear");
+        says("no ordinary value fits i, j, k" + ORDER, "$H()");
+        says("(x - i)/(x^2 + 1), if x^2 + 1 is not 0", "1/(x + i)");
+        says("(a - b i - c j - d k)/(a^2 + b^2 + c^2 + d^2), if a^2 + b^2 + c^2 + d^2 is not 0", "1/(a + b i + c j + d k)");
+        says("", "x = 2");
+        says("2/5 - 1/5 i", "1/(x + i)");
+        says("no ordinary value fits e" + ORDER, "$D(), e i = i e, e j = j e");
+        says("-i - j e", "1/(i + e j)");
+        says("", ":clear");
+        says("no ordinary value fits h" + ORDER, "$S()");
+        says("(x - h)/(x^2 - 1), if x^2 - 1 is not 0", "1/(x + h)");
+        says("", "x = 1");
+        says("1/(1 + h) (not an ordinary value)", "1/(x + h)");
     }
 
     @Test

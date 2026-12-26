@@ -143,8 +143,11 @@ public final class Ordinary {
         }
     }
 
-    /** What a line makes zero where order matters, or says is not if it {@code differs}, and the unknowns behind it. */
-    private record Ordered(Words zero, Set<Integer> from, boolean differs) {}
+    /**
+     * What a line makes zero where order matters, or says is not if it {@code differs}, and the unknowns behind it. {@code by} is
+     * the entry that divides, if it is the line of one, and otherwise below zero.
+     */
+    private record Ordered(Words zero, Set<Integer> from, boolean differs, int by) {}
 
     /** A written value, and how tightly it holds together: a sum, a product, a power, or one thing. */
     private record Piece(String text, int holds) {
@@ -197,6 +200,8 @@ public final class Ordinary {
     /** Entries that divide by something whose order matters, and what undoes it where that was found. */
     private final Set<Integer> dividing = new TreeSet<>();
     private final Map<Integer, Words> undone = new HashMap<>();
+    /** What has to be other than zero for that, if anything. */
+    private final Map<Integer, Poly> undoneIf = new HashMap<>();
     /** Below zero, names for one over a polynomial of ordinary unknowns. */
     private final Map<Poly, Integer> under = new LinkedHashMap<>();
     /** Why an entry without a value is not simply new. */
@@ -280,7 +285,7 @@ public final class Ordinary {
             if (clash != null || tooLarge != null || mixed(id) == null) {
                 return List.of();
             }
-            values.add(value(id) != null ? value(id) : new Value(Poly.ZERO, Poly.ONE, mixed(id).sides(), Set.of()));
+            values.add(value(id) != null ? value(id) : new Value(Poly.ZERO, Poly.ONE, sides(mixed(id)), Set.of()));
         }
         try {
             return ids.length > 1 && find(ids[0]) == find(ids[1]) ? List.of() : conditions(sides(values));
@@ -347,10 +352,30 @@ public final class Ordinary {
 
     private Found readMixed(int x, Mixed m) {
         Words out = rules(m.words()).reduce(m.words());
-        String text = text(out).text();
+        String text = fraction(out).text();
         String typed = typed(x, new HashSet<>()).text();
         return out.equals(m.words()) && size(typed) <= size(text) && !undoes(x, new HashSet<>()) ? found(Kind.ORDERED, typed)
-                : new Found(Kind.ORDERED, List.of(text), null, conditions(m.sides().values()));
+                : new Found(Kind.ORDERED, List.of(text), null, conditions(sides(m).values()));
+    }
+
+    /** What was divided by to get this, and to say what the unknowns in it are. */
+    private Map<Integer, Poly> sides(Mixed m) {
+        Map<Integer, Poly> out = new TreeMap<>(m.sides());
+        List<Integer> todo = new ArrayList<>(m.words().letters());
+        Set<Integer> seen = new HashSet<>();
+        while (!todo.isEmpty()) {
+            int at = find(todo.removeLast());
+            if (!seen.add(at)) {
+                continue;
+            }
+            for (int id = 0; id < ledger.size(); id++) {
+                if (find(id) == at && ownMixed[id] != null) {
+                    out.putAll(ownMixed[id].sides());
+                    todo.addAll(ownMixed[id].words().letters());
+                }
+            }
+        }
+        return out;
     }
 
     /** Why two lines cannot both hold, or {@code null} if all can. */
@@ -395,7 +420,8 @@ public final class Ordinary {
                 // No line bears on it, so it stays as it was typed unless something shorter says the same.
                 String typed = typed(x, new HashSet<>()).text();
                 String text = text(raw).text();
-                return size(typed) <= size(text) ? found(Kind.TERMS, typed) : new Found(Kind.TERMS, List.of(text), null, when);
+                boolean other = ledger.entry(x) instanceof Entry.Unknown && alone != null && alone != x;
+                return !other && size(typed) <= size(text) ? found(Kind.TERMS, typed) : new Found(Kind.TERMS, List.of(text), null, when);
             }
             if (least.degree(alone) == 1) {
                 Poly front = least.part(alone, 1);
@@ -651,10 +677,27 @@ public final class Ordinary {
                 out.add(text(Poly.variable(id)).text() + " is not 0");
             }
             if (!p.isNumber()) {
-                out.add(text(p.scale(p.whole())).text() + " is not 0");
+                p = once(p);
+                Words sign = Words.of(p);
+                out.add(text(p.scale(sign.terms().get(sign.lead()).signum() < 0 ? p.whole().negate() : p.whole())).text() + " is not 0");
             }
         }
         return List.copyOf(out);
+    }
+
+    /** With everything that goes into it more than once only once, as that is zero in the same places. */
+    private static Poly once(Poly p) {
+        Poly out = p;
+        for (int id : p.variables()) {
+            if (out.degree(id) > 1) {
+                Poly slope = Poly.ZERO;
+                for (int k = 1; k <= out.degree(id); k++) {
+                    slope = slope.plus(out.part(id, k).times(Poly.variable(id).power(k - 1)).scale(Rational.of(k)));
+                }
+                out = Basis.divide(out, Basis.gcd(out, slope));
+            }
+        }
+        return out;
     }
 
     // ---- building ----
@@ -695,6 +738,7 @@ public final class Ordinary {
         brought.clear();
         told.clear();
         undone.clear();
+        undoneIf.clear();
         under.clear();
         write();
         while (true) {
@@ -730,6 +774,9 @@ public final class Ordinary {
                 List<Ordered> ordered = ordered();
                 rules = rules(ordered);
                 if (rules.clashes()) {
+                    if (cannotDivide(ordered)) {
+                        return false;
+                    }
                     blame(atFault(ordered));
                     return lost() == before && stuck();
                 }
@@ -928,8 +975,26 @@ public final class Ordinary {
 
     private Mixed mixed(Value v) {
         Poly p = v.bottom().isNumber() ? v.top().scale(Rational.ONE.over(v.bottom().number()))
-                : v.top().times(Poly.variable(under.computeIfAbsent(v.bottom(), _ -> -10 - under.size())));
+                : v.top().times(over(v.bottom()));
         return new Mixed(Words.of(p), v.sides(), v.from());
+    }
+
+    /** One over {@code p}, with a name for one over each unknown that goes into it, and one for what is left. */
+    private Poly over(Poly p) {
+        Rational by = p.whole();
+        Poly rest = p.scale(by);
+        Poly out = Poly.of(by);
+        for (int id : p.variables()) {
+            while (rest.part(id, 0).isZero()) {
+                rest = Basis.divide(rest, Poly.variable(id));
+                out = out.times(under(Poly.variable(id)));
+            }
+        }
+        return rest.isNumber() ? out.scale(Rational.ONE.over(rest.number())) : out.times(under(rest));
+    }
+
+    private Poly under(Poly p) {
+        return Poly.variable(under.computeIfAbsent(p, _ -> -10 - under.size()));
     }
 
     private Mixed workMixed(int id) {
@@ -1000,7 +1065,15 @@ public final class Ordinary {
         }
         dividing.add(id);
         Words found = undone.get(id);
-        return found == null ? null : new Mixed(found, m.sides(), m.from());
+        if (found == null) {
+            return null;
+        }
+        Map<Integer, Poly> sides = new TreeMap<>(m.sides());
+        if (undoneIf.containsKey(id)) {
+            divides.put(id, undoneIf.get(id));
+            sides.put(id, undoneIf.get(id));
+        }
+        return new Mixed(found, sides, m.from());
     }
 
     // ---- what the lines make where order matters ----
@@ -1013,24 +1086,24 @@ public final class Ordinary {
             if (m != null) {
                 // An ordinary value goes before any other, and is what mixed() gives.
                 Mixed other = value(id) != null ? mixed(id) : first.putIfAbsent(find(id), m);
-                ordered(out, m, other);
+                ordered(out, m, other, -1);
             } else if (own[id] == null && ledger.entry(id) instanceof Entry.Completed c && mixed(id) != null) {
-                ordered(out, closeMixed(c.op(), mixed(id), mixed(c.side())), mixed(c.total()));
+                ordered(out, closeMixed(c.op(), mixed(id), mixed(c.side())), mixed(c.total()), dividing.contains(id) ? id : -1);
             }
         }
         for (Ledger.Difference d : ledger.differences()) {
             Mixed a = mixed(d.left());
             Mixed b = mixed(d.right());
             if (a != null && b != null) {
-                out.add(new Ordered(a.words().minus(b.words()), a.with(Words.ZERO, b).from(), true));
+                out.add(new Ordered(a.words().minus(b.words()), a.with(Words.ZERO, b).from(), true, -1));
             }
         }
         return out;
     }
 
-    private static void ordered(List<Ordered> out, Mixed a, Mixed b) {
+    private static void ordered(List<Ordered> out, Mixed a, Mixed b, int by) {
         if (a != null && b != null && !a.words().equals(b.words())) {
-            out.add(new Ordered(a.words().minus(b.words()), a.with(Words.ZERO, b).from(), false));
+            out.add(new Ordered(a.words().minus(b.words()), a.with(Words.ZERO, b).from(), false, by));
         }
     }
 
@@ -1044,7 +1117,7 @@ public final class Ordinary {
             names.addAll(w.unknowns());
             // What is ordinary and not zero can be divided by.
             if (w.isOrdinary() && !w.isNumber() && w.unknowns().stream().allMatch(id -> id >= 0)) {
-                names.add(under.computeIfAbsent(w.ordinary(), _ -> -10 - under.size()));
+                names.addAll(over(w.ordinary()).variables());
             }
         }
         under(names, all);
@@ -1064,6 +1137,22 @@ public final class Ordinary {
                 to.add(Words.of(p.times(Poly.variable(id)).minus(Poly.ONE)));
             }
         });
+    }
+
+    /** Finds what divides by something that nothing undoes, by the other lines. Then no other line is to blame for it. */
+    private boolean cannotDivide(List<Ordered> ordered) {
+        if (ordered.stream().allMatch(o -> o.by() < 0)) {
+            return false;
+        }
+        Rules others = rules(ordered.stream().filter(o -> o.by() < 0).toList());
+        boolean out = false;
+        for (Ordered o : others.clashes() ? List.<Ordered>of() : ordered) {
+            if (o.by() >= 0) {
+                Words side = mixed(((Entry.Completed) ledger.entry(o.by())).side()).words();
+                out |= others.cannotBeUndone(others.reduce(side)) && off.add(o.by());
+            }
+        }
+        return out;
     }
 
     /** The unknowns behind lines that clash, none of which can be left out. */
@@ -1137,6 +1226,16 @@ public final class Ordinary {
                 out = true;
             } else if (all.cannotBeUndone(w)) {
                 off.add(id);
+            } else {
+                Optional<Rules.Over> over = all.reciprocalIf(w);
+                if (over.isPresent()) {
+                    Poly bottom = value(over.get().bottom(), side).top();
+                    if (!bottom.isNumber()) {
+                        undoneIf.put(id, bottom);
+                    }
+                    undone.put(id, over.get().top().times(Words.of(over(over.get().bottom()))));
+                    out = true;
+                }
             }
         }
         return out;
@@ -1369,6 +1468,8 @@ public final class Ordinary {
     private boolean spread() {
         Set<Integer> isNew = new HashSet<>();
         Set<Integer> held = new HashSet<>(numbers.keySet());
+        // Whatever came back to an ordinary value is settled, with all that is the same.
+        brought.keySet().forEach(id -> held.add(find(id)));
         Set<Integer> isMixed = new HashSet<>();
         // What was divided and put together again is what it was, so x/0 * 0 says nothing of x.
         Set<Node> back = new HashSet<>();
@@ -1382,6 +1483,9 @@ public final class Ordinary {
                 if (!(ledger.entry(id) instanceof Entry.Closed c) || !back.contains(new Node(symbol(c.op()), find(c.left()), find(c.right())))) {
                     isNew.add(find(id));
                 }
+            } else if (own[id] == null && ownMixed[id] == null && dividing.contains(id)) {
+                // It is not known yet, but what comes of dividing by such a value is seldom ordinary.
+                isMixed.add(find(id));
             } else if (own[id] == null && ownMixed[id] != null) {
                 Words w = ownMixed[id].words();
                 int here = find(id);
@@ -1694,6 +1798,34 @@ public final class Ordinary {
 
     private static String powered(String name) {
         return name.contains("^") && !name.startsWith("(") ? "(" + name + ")" : name;
+    }
+
+    /** All over one ordinary value, if anything in it is over one. */
+    private Piece fraction(Words w) {
+        Words top = w;
+        Poly bottom = Poly.ONE;
+        for (var u : List.copyOf(under.entrySet())) {
+            int id = u.getValue();
+            int most = top.terms().keySet().stream().mapToInt(t -> t.ordinary().getOrDefault(id, 0)).max().orElse(0);
+            if (most == 0) {
+                continue;
+            }
+            Words next = Words.ZERO;
+            for (var e : top.terms().entrySet()) {
+                Map<Integer, Integer> rest = new HashMap<>(e.getKey().ordinary());
+                Integer n = rest.remove(id);
+                next = next.plus(new Words(Map.of(new Words.Term(Map.copyOf(rest), e.getKey().word()), e.getValue()))
+                        .times(Words.of(u.getKey().power(most - (n == null ? 0 : n)))));
+            }
+            top = next;
+            bottom = bottom.times(u.getKey().power(most));
+        }
+        if (bottom.isNumber()) {
+            return text(w);
+        }
+        Rules.Over out = Rules.lowest(rules(top).reduce(top), bottom);
+        return out.bottom().equals(Poly.ONE) ? text(out.top())
+                : new Piece(text(out.top()).in(PRODUCT) + "/" + text(out.bottom()).in(POWER), PRODUCT);
     }
 
     /** Numbers first, then by how long the words are. */
