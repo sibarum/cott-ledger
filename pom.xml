@@ -6,7 +6,7 @@
 
     <groupId>sibarum.cott</groupId>
     <artifactId>cott-ledger</artifactId>
-    <version>0.1-SNAPSHOT</version>
+    <version>0.2-SNAPSHOT</version>
 
     <name>COTT ledger</name>
     <description>A ledger of expressions kept as written, with exact readings on top.</description>
@@ -45,4 +45,38 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- The calculator as one executable, target/cott-ledger: on a GraalVM JDK, mvn -Pnative package. -->
+        <profile>
+            <id>native</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.graalvm.buildtools</groupId>
+                        <artifactId>native-maven-plugin</artifactId>
+                        <version>0.10.6</version>
+                        <executions>
+                            <execution>
+                                <id>build-native</id>
+                                <goals>
+                                    <goal>compile-no-fork</goal>
+                                </goals>
+                                <phase>package</phase>
+                            </execution>
+                        </executions>
+                        <configuration>
+                            <imageName>cott-ledger</imageName>
+                            <mainClass>sibarum.cott.ledger.Calculator</mainClass>
+                            <buildArgs>
+                                <buildArg>--no-fallback</buildArg>
+                                <!-- What is typed is read in the machine's own code page, which is looked up by name. -->
+                                <buildArg>-H:+AddAllCharsets</buildArg>
+                            </buildArgs>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
