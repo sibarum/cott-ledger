@@ -314,6 +314,14 @@ class OrdinaryTest {
                     book.equate(a, b);
                 }
             }
+            // Every other book also says that some of them differ.
+            for (int k = 0; k < 40 && round % 2 == 1 && book.differences().size() < 3; k++) {
+                int a = random.nextInt(book.size());
+                int b = random.nextInt(book.size());
+                if (at.get(a) != null && at.get(b) != null && !at.get(a).equals(at.get(b))) {
+                    book.differ(a, b);
+                }
+            }
             Ordinary read = new Ordinary(book);
             assertNull(read.clash(), "round " + round);
             for (int a = 0; a < book.size(); a++) {
@@ -331,6 +339,138 @@ class OrdinaryTest {
             }
         }
         assertTrue(told > 5000, "only " + told);
+    }
+
+    @Test
+    void dividingAndPuttingBackSaysNothing() {
+        l.equate(y, l.multiply(l.divide(x, zero), zero));
+        same(l.add(x, z), l.add(z, y));
+        assertTrue(reading.isOrdinary(x));
+        assertFalse(reading.isOrdinary(l.divide(x, zero)));
+    }
+
+    @Test
+    void whatDiffersCanBeDividedBy() {
+        l.differ(x, zero);
+        same(l.divide(x, x), one);
+        differ(x, zero);
+        reads("x", x);
+        either(x, two);
+        // Neither side of a product that is not zero is.
+        l.differ(l.multiply(y, z), zero);
+        differ(y, zero);
+        same(l.divide(y, l.multiply(y, z)), l.divide(one, z));
+        l.equate(square(x), l.multiply(two, x));
+        reads("2", x);
+    }
+
+    @Test
+    void whatNoNumberFitsForWantOfOneMore() {
+        l.equate(square(x), l.whole(4));
+        l.differ(x, two);
+        reads("-2", x);
+        l.differ(x, l.whole(-2));
+        assertEquals(Ordinary.Kind.ORDERED, reading.read(x).kind());
+        assertNull(reading.clash());
+        same(l.multiply(l.subtract(x, two), l.add(x, two)), zero);
+        differ(x, two);
+    }
+
+    @Test
+    void orderMattersIfSaidSo() {
+        l.differ(l.multiply(x, y), l.multiply(y, x));
+        differ(l.multiply(x, y), l.multiply(y, x));
+        same(l.multiply(x, z), l.multiply(z, x));
+        same(l.multiply(l.multiply(x, y), x), l.multiply(x, l.multiply(y, x)));
+        // That of + is not given up by itself.
+        int xz = l.add(x, z);
+        int zx = l.add(z, x);
+        l.differ(xz, zx);
+        differ(xz, zx);
+        assertEquals(Ordinary.Kind.NEW, reading.read(x).kind());
+        assertNull(reading.clash());
+    }
+
+    @Test
+    void onlyTheLinesCanMakeADifferenceClash() {
+        l.differ(l.divide(x, x), one);
+        assertNull(reading.clash());
+        l.equate(y, z);
+        assertNull(reading.clash());
+        l.differ(z, y);
+        assertNotNull(reading.clash());
+        assertNotNull(new NoLaws(l).clash());
+    }
+
+    /** Random expressions in one new value whose square is a number, against pairs of numbers. */
+    @Test
+    void agreesWithDualAndSplitNumbers() {
+        Random random = new Random(5);
+        for (int square = 0; square < 2; square++) {
+            int told = 0;
+            int left = 0;
+            for (int round = 0; round < 150; round++) {
+                Ledger book = new Ledger();
+                List<Rational[]> at = new ArrayList<>();
+                book.unknown();
+                at.add(two(0, 1));
+                for (int k = -1; k < 4; k++) {
+                    book.whole(k);
+                    at.add(two(k, 0));
+                }
+                for (int k = 0; k < 14; k++) {
+                    int a = random.nextInt(book.size());
+                    int b = random.nextInt(book.size());
+                    Rational[] p = at.get(a);
+                    Rational[] q = at.get(b);
+                    int op = random.nextInt(4);
+                    int id = op == 0 ? book.add(a, b) : op == 1 ? book.subtract(a, b) : op == 2 ? book.multiply(a, b) : book.divide(a, b);
+                    assertEquals(at.size(), id);
+                    if (p == null || q == null) {
+                        at.add(null);
+                    } else if (op < 2) {
+                        Rational sign = Rational.of(op == 0 ? 1 : -1);
+                        at.add(new Rational[] {p[0].plus(q[0].times(sign)), p[1].plus(q[1].times(sign))});
+                    } else if (op == 2) {
+                        at.add(times(p, q, square));
+                    } else {
+                        Rational size = q[0].times(q[0]).minus(q[1].times(q[1]).times(Rational.of(square)));
+                        at.add(size.isZero() ? null
+                                : times(p, new Rational[] {q[0].over(size), q[1].times(Rational.of(-1)).over(size)}, square));
+                    }
+                }
+                int size = book.size();
+                book.equate(book.multiply(0, 0), book.whole(square));
+                book.differ(0, book.whole(square));
+                book.differ(0, book.whole(-square));
+                Ordinary read = new Ordinary(book);
+                assertNull(read.clash(), "round " + round);
+                for (int a = 0; a < size; a++) {
+                    for (int b = 0; b < a; b++) {
+                        if (at.get(a) != null && at.get(b) != null) {
+                            Answer<Boolean> same = read.same(a, b);
+                            if (same.isSettled()) {
+                                told++;
+                                assertEquals(Set.of(java.util.Arrays.equals(at.get(a), at.get(b))), same.possible(), "square " + square
+                                        + ", round " + round + ": #" + a + " = " + read.read(a) + " against #" + b + " = " + read.read(b));
+                            } else {
+                                left++;
+                            }
+                        }
+                    }
+                }
+            }
+            assertTrue(told > 20 * left, told + " told and " + left + " left, square " + square);
+        }
+    }
+
+    private static Rational[] two(long a, long b) {
+        return new Rational[] {Rational.of(a), Rational.of(b)};
+    }
+
+    private static Rational[] times(Rational[] p, Rational[] q, int square) {
+        return new Rational[] {p[0].times(q[0]).plus(p[1].times(q[1]).times(Rational.of(square))),
+            p[0].times(q[1]).plus(p[1].times(q[0]))};
     }
 
     /** Random expressions in {@code i}, {@code j} and {@code k}, against quaternions worked out by their four parts. */

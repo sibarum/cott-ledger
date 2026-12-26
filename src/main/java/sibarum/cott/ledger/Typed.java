@@ -27,8 +27,8 @@ final class Typed {
         }
     }
 
-    /** The sides between the {@code =} signs, by entry, and how it was typed. */
-    record Item(List<Integer> sides, String text) {}
+    /** The sides between the {@code =} signs, by entry, or both sides of one {@code !=}, and how it was typed. */
+    record Item(List<Integer> sides, boolean differs, String text) {}
 
     /** What stands between the commas, and whether the line asks. If it defines a macro there is nothing else in it. */
     record Line(List<Item> items, boolean asks, boolean defines) {}
@@ -47,6 +47,7 @@ final class Typed {
     private static final int MAX_ITEMS = 1000;
 
     private static final char MACRO = '$';
+    private static final char DIFFERS = '!';
     private static final char NAME = 'a';
     private static final char NUMBER = '0';
     private static final char END = '.';
@@ -115,6 +116,9 @@ final class Typed {
                     throw new Unreadable("a macro needs a name after the $");
                 }
                 out.add(new Token(MACRO, text.substring(from, i), from));
+            } else if (text.startsWith("!=", i)) {
+                out.add(new Token(DIFFERS, "!=", from));
+                i += 2;
             } else if ("+-*/^=()?,:".indexOf(c) >= 0) {
                 out.add(new Token(c, String.valueOf(c), from));
                 i++;
@@ -158,10 +162,18 @@ final class Typed {
             } else {
                 int from = tokens.get(next).at();
                 List<Integer> sides = new ArrayList<>(List.of(sum()));
-                while (take('=')) {
+                boolean differs = take(DIFFERS);
+                if (differs) {
                     sides.add(sum());
+                } else {
+                    while (take('=')) {
+                        sides.add(sum());
+                    }
                 }
-                out.add(new Item(List.copyOf(sides), text.substring(from, tokens.get(next).at()).strip()));
+                if (kind() == DIFFERS || differs && kind() == '=') {
+                    throw new Unreadable("a != stands between two things only; use commas to say more");
+                }
+                out.add(new Item(List.copyOf(sides), differs, text.substring(from, tokens.get(next).at()).strip()));
             }
         } while (take(','));
         return out;
@@ -219,7 +231,7 @@ final class Typed {
         }
         Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, given, count);
         if (body.items().stream().anyMatch(i -> i.sides().size() == 1)) {
-            throw new Unreadable("everything in a macro has to have an =");
+            throw new Unreadable("everything in a macro has to have an = or !=");
         }
         body.end();
         macros.put(name, macro);

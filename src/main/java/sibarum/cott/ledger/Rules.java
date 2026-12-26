@@ -13,6 +13,8 @@ import java.util.Optional;
  *
  * <p>Such rules can go on for ever, so finding them stops after so much work. Every rule found holds all the same. So two things that come to
  * the same are the same, and what makes {@code 1} zero cannot be, but where neither is found nothing follows.
+ *
+ * <p>Some words may be said not to be zero. Rules that make one of them zero cannot be either.
  */
 final class Rules {
 
@@ -32,16 +34,27 @@ final class Rules {
     }
 
     private final List<Words> from;
+    private final List<Words> notZero;
     private final List<Rule> rules = new ArrayList<>();
     private boolean clashes;
     private int steps;
 
-    Rules(Collection<Words> zero) {
+    Rules(Collection<Words> zero, Collection<Words> notZero) {
         this.from = List.copyOf(zero);
+        this.notZero = List.copyOf(notZero);
         find();
+        clashes |= this.notZero.stream().anyMatch(this::isZero);
     }
 
-    /** Whether they make {@code 1} zero. */
+    private boolean isZero(Words w) {
+        try {
+            return reduce(w).isZero();
+        } catch (Algebra.TooLarge e) {
+            return false;
+        }
+    }
+
+    /** Whether they make {@code 1} zero, or anything that was said not to be. */
     boolean clashes() {
         return clashes;
     }
@@ -49,7 +62,7 @@ final class Rules {
     Rules with(Words... more) {
         List<Words> all = new ArrayList<>(from);
         all.addAll(List.of(more));
-        return new Rules(all);
+        return new Rules(all, notZero);
     }
 
     /** What the rules say of ordinary unknowns alone. */

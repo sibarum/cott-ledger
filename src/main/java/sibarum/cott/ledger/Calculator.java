@@ -12,7 +12,7 @@ import java.util.Set;
 
 /**
  * A calculator on the command line. A line with {@code =} says that things are the same, and one without asks what something comes to. With
- * {@code ?} at the end, {@code =} asks too.
+ * {@code ?} at the end, {@code =} asks too. {@code !=} is as {@code =}, and says or asks whether things differ.
  *
  * <p>What was said is kept as typed and written to a new ledger for every line, so a question leaves nothing behind.
  */
@@ -22,6 +22,7 @@ public final class Calculator {
             x = 2 - y          says that two things are the same
             (x + y)^2          asks what something comes to
             x + y = 2 ?        asks whether two things are the same
+            x != 0             says that two things differ
             2 x y              is 2*x*y, while xy is one name
             x = 1, y = 2       says both
             $C()               says what the macro stands for; $C(j) says it of j
@@ -36,7 +37,8 @@ public final class Calculator {
             :quit              leaves""";
 
     static final List<String> BUILT_IN = List.of("$C(a = i, b = -a): a + b = 0, a b = 1",
-            "$Q(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c");
+            "$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c",
+            "$D(a = e): a^2 = 0, a != 0", "$S(a = h): a^2 = 1, a != 1, a != -1");
 
     private final List<String> said = new ArrayList<>();
     private boolean laws = true;
@@ -63,6 +65,10 @@ public final class Calculator {
 
         void say(Typed.Line line) {
             for (Typed.Item item : line.items()) {
+                if (item.differs()) {
+                    ledger.differ(item.sides().getFirst(), item.sides().getLast());
+                    continue;
+                }
                 for (int k = 1; k < item.sides().size(); k++) {
                     ledger.equate(item.sides().get(k - 1), item.sides().get(k));
                 }
@@ -110,7 +116,7 @@ public final class Calculator {
                 return String.join("\n", typed.items().stream().map(i -> read(book, i)).toList());
             }
             if (alone > 0) {
-                return "cannot read that: some of it has an = and some has not";
+                return "cannot read that: some of it has an = or != and some has not";
             }
             return typed.asks() ? ask(book, typed) : say(book, typed, line, newBefore, orderedBefore);
         } catch (Typed.Unreadable e) {
@@ -163,7 +169,7 @@ public final class Calculator {
         ordered.removeAll(orderedBefore);
         List<String> out = new ArrayList<>();
         if (!ordered.isEmpty()) {
-            out.add("no ordinary value fits " + String.join(", ", ordered) + ", so the order of * matters there");
+            out.add("no ordinary value fits " + String.join(", ", ordered) + ", so the order of * may matter there");
         }
         if (!isNew.isEmpty()) {
             out.add("no ordinary value fits " + String.join(", ", isNew) + ", so the laws are not used there");
@@ -172,24 +178,27 @@ public final class Calculator {
     }
 
     private String ask(Book book, Typed.Line typed) {
+        // With a != in it, it is asked whether all of that is so.
+        boolean plain = typed.items().stream().noneMatch(Typed.Item::differs);
         boolean depends = false;
         Set<String> when = new LinkedHashSet<>();
-        List<int[]> pairs = new ArrayList<>();
+        record Pair(int a, int b, boolean same) {}
+        List<Pair> pairs = new ArrayList<>();
         for (Typed.Item item : typed.items()) {
             for (int k = 1; k < item.sides().size(); k++) {
-                pairs.add(new int[] {item.sides().get(k - 1), item.sides().get(k)});
+                pairs.add(new Pair(item.sides().get(k - 1), item.sides().get(k), !item.differs()));
             }
         }
-        for (int[] pair : pairs) {
-            int a = pair[0];
-            int b = pair[1];
+        for (Pair pair : pairs) {
+            int a = pair.a();
+            int b = pair.b();
             Answer<Boolean> same = laws ? book.ordinary.same(a, b) : book.noLaws.same(a, b);
             if (same.nothingFits()) {
                 return "nothing fits";
             }
-            if (same.isSettled() && !same.possible().contains(true)) {
+            if (same.isSettled() && !same.possible().contains(pair.same())) {
                 List<String> only = laws ? book.ordinary.when(a, b) : List.of();
-                return "different" + (only.isEmpty() ? "" : ", if " + String.join(" and ", only));
+                return (plain ? "different" : "no") + (only.isEmpty() ? "" : ", if " + String.join(" and ", only));
             }
             if (same.unsettled() != null) {
                 return "not settled: " + same.unsettled();
@@ -200,7 +209,7 @@ public final class Calculator {
             }
         }
         return depends ? "not settled: they can be the same or different"
-                : "same" + (when.isEmpty() ? "" : ", if " + String.join(" and ", when));
+                : (plain ? "same" : "yes") + (when.isEmpty() ? "" : ", if " + String.join(" and ", when));
     }
 
     private String read(Book book, Typed.Item item) {

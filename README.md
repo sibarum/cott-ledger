@@ -101,7 +101,7 @@ all good entries.
 
 * `Ordinary`: laws belong to values. A value is ordinary until something shows that it is not, and the laws are used only where everything
   they touch is ordinary. An unknown needs no definition: it is carried along by name, and `equate(a, b)` says that any two entries are
-  the same. So after `x = 2 - y`, `x^2 + 2 * x * y + y^2` is `4`, though neither has a value.
+  the same, and `differ(a, b)` that they are not. So after `x = 2 - y`, `x^2 + 2 * x * y + y^2` is `4`, though neither has a value.
 
   Not ordinary are what completes a side of zero, an unknown that no ordinary value fits, and what is made from those, unless the lines bring
   it back: `1/0` is not, and `1/0 * 0` is `1`. An answer that divided by something that may be zero says so: `x/x` is `1` if `x` is not `0`.
@@ -112,10 +112,13 @@ all good entries.
   `1/2 - 1/2 * i`. Ordinary values go past these as before, so `x * i` is `i * x`. Only if that does not fit either, as for `x = x + 1`, is nothing
   left but the lines. What the lines make is then worked out as rules for words (`Words`, `Rules`).
 
-  What the lines make together is a Gröbner basis (`Basis`). An ordinary value is a number, real or not. The lines are said to disagree
-  only if they make two numbers one with no law but the tables of numbers.
+  `differ` can rule out the last number that would fit. `e^2 = 0` makes `e` zero, but if `e` is also said to differ from `0`, no number is left, and
+  `e` is a dual number: `(x + e)^3` is `x^3 + 3 * x^2 * e`. What differs from `0` can be divided by with no condition.
 
-`Ordinary` and `NoLaws` are the only readings that read `equate`.
+  What the lines make together is a Gröbner basis (`Basis`). An ordinary value is a number, real or not. The lines are said to disagree
+  only if they make two numbers one, or two things that were said to differ, with no law but the tables of numbers.
+
+`Ordinary` and `NoLaws` are the only readings that read `equate`. Only the first two read `differ`.
 
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
@@ -161,6 +164,8 @@ no ordinary value fits w, so the laws are not used there
 
 * A line with `=` says that things are the same. It never puts a new value in place of an old one, so `x = 5` and then `x = 6` do not fit,
   and the second is left out. A line without `=` asks, and so does one with `?` at the end.
+* `!=` says that two things differ: after `x != 0`, `x/x` is `1` with no condition. `x != 2 ?` asks, and the answer is `yes` or `no`. It stands
+  between two things only.
 * A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
   `x(y + 1)`.
 * `-x^2` is `-(x^2)`, `a^b^c` is `a^(b^c)`, and `0.1` is exactly `1/10`.
@@ -168,7 +173,8 @@ no ordinary value fits w, so the laws are not used there
 * A macro is a name for such a line. `$C()` is built in, and is `$C(a = i, b = -a): a + b = 0, a b = 1`. So `$C()` says `i + -i = 0` and
   `i * -i = 1`, and then `(2 + 3i)(1 - i)` is `5 + i`. `$C(j)` says it of `j`, and `$C(p, q)` of two names.
 
-  `$Q(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions.
+  `$H(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions. `$D(a = e)` says `a^2 = 0, a != 0`, the dual
+  numbers, and `$S(a = h)` says `a^2 = 1, a != 1, a != -1`, the split-complex numbers.
 
   Typing a line like that makes a macro. What it is called with are expressions. A parameter left out is its default, which may mention those
   before it, and any other name in a macro is the same as outside it. A macro may use those made before it, but not itself.
@@ -288,6 +294,10 @@ no ordinary value fits w, so the laws are not used there
 | `i * j = k` and `j * i = -k` alone, ordinary | `k` is `0`, since numbers do fit |
 | `p * q - q * p = 1`, ordinary | `p^2 * q` is `q * p^2 + 2 * p` |
 | `1/(1 + a)` where `a^2 = 1` but `a` is not a number, ordinary | new, since `(1 + a) * (1 - a)` is `0` |
+| `e^2 = 0` and `e` differs from `0`, ordinary | `1/(1 + e)` is `1 - e`, and `1/e` is new |
+| `h^2 = 1` and `h` differs from `1` and `-1`, ordinary | `(1 + h) * (1 - h)` is `0`, and `1/(1 + h)` is new |
+| random expressions in either, with divisions | agree with such numbers worked out by their two parts |
+| `x * y` differs from `y * x`, ordinary | order matters for `x` and `y`, and grouping still holds |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
 
 Comparison in `Reals` is exact. Bounds are narrowed until they exclude zero, or fall inside the smallest gap the values allow. Digits
@@ -301,7 +311,8 @@ are for reading only and never decide anything.
   the order of the lines. If it cannot tell which unknowns are to blame, none is ordinary any more.
 * **Where order matters, `Ordinary` may stop early.** Rules for words can go on for ever, and it stops after so much work. What it says still holds,
   but more is then "not settled". There it divides only by what it can find something to undo, and works out whole powers only. Lines that
-  numbers do fit are never read as being about order, even if both orders are written.
+  numbers do fit are never read as being about order, even if both orders are written. Two values that no numbers fit are not taken to
+  commute unless a line says so, not even two dual numbers.
 * **`Ordinary` knows little about powers** that are not whole: `2^(1/2)` squares to `2`, but `2^(1/2) * 3^(1/2)` against `6^(1/2)` is not settled,
   and `x^a * x^b` is not seen as `x^(a + b)`. It does not order values. Each unknown is shown with all the numbers that fit it, and not which go
   together. What the lines make can grow too large, and then it is "not settled".

@@ -150,11 +150,11 @@ class CalculatorTest {
         says("$C()\nz = 1 + i", ":list");
     }
 
-    private static final String ORDER = ", so the order of * matters there";
+    private static final String ORDER = ", so the order of * may matter there";
 
     @Test
     void quaternions() {
-        says("no ordinary value fits i, j, k" + ORDER, "$Q()");
+        says("no ordinary value fits i, j, k" + ORDER, "$H()");
         says("k\n-k\ni\n-i\nj\n-j", "i j, j i, j k, k j, k i, i k");
         says("-1\n-1\n-1", "k^2, i j k, (i j)^2");
         says("different", "i j = j i ?");
@@ -227,6 +227,67 @@ class CalculatorTest {
     }
 
     @Test
+    void whatDiffers() {
+        says("", "x != 0");
+        says("1", "x/x");
+        says("different", "x = 0 ?");
+        says("yes", "x != 0 ?");
+        says("not settled: they can be the same or different", "x != 2 ?");
+        assertTrue(c.enter("x = 0").startsWith("nothing fits"));
+        says("", "x^2 = 3x");
+        says("3", "x");
+        says("no", "x != 3 ?");
+        says("yes", "x = 3, x != 4 ?");
+        says("x != 0\nx^2 = 3x", ":list");
+        assertTrue(c.enter("1 != 1").startsWith("nothing fits"));
+        for (String line : new String[] {"x != ", "!= 2", "x ! 2", "a != b != c", "a = b != c", "a != b = c", "x != 1, 2"}) {
+            assertTrue(c.enter(line).startsWith("cannot read that"), line);
+        }
+        says("", ":clear");
+        says("no laws: only the lines as written", ":nolaws");
+        says("", "x != 1");
+        says("different", "x = 1 ?");
+        assertTrue(c.enter("x = 1").startsWith("nothing fits"));
+    }
+
+    @Test
+    void dualNumbers() {
+        says("no ordinary value fits e" + ORDER, "$D()");
+        says("0\ne", "e^2, e");
+        says("x^3 + 3 x^2 e", "(x + e)^3");
+        says("1 - e", "1/(1 + e)");
+        says("1/e (not an ordinary value)", "1/e");
+        says("different", "e = 0 ?");
+        says("different", "2 e = 0 ?");
+        says("not settled: they can be the same or different", "x e = 0 ?");
+        says("", "x != 0");
+        says("different", "x e = 0 ?");
+        says("(1/x) - (1/x)^2 e", "1/(x + e)");
+    }
+
+    @Test
+    void splitComplexNumbers() {
+        says("no ordinary value fits h" + ORDER, "$S()");
+        says("1\n0", "h^2, (1 + h)(1 - h)");
+        says("a^2 - b^2", "(a + b h)(a - b h)");
+        says("2/3 - 1/3 h", "1/(2 + h)");
+        says("1/(1 + h) (not an ordinary value)", "1/(1 + h)");
+        says("different", "h = 1 ?");
+        says("yes", "$S() ?");
+        says("", ":clear");
+        says("", "h^2 = 1");
+        says("1 or -1", "h");
+    }
+
+    @Test
+    void sayingThatOrderMatters() {
+        says("no ordinary value fits x, y" + ORDER, "x y != y x");
+        says("x y - y x", "x y - y x");
+        says("same", "(x + y)^2 = x^2 + x y + y x + y^2 ?");
+        says("same", "a x = x a ?");
+    }
+
+    @Test
     void aMacroTakesNamesAndExpressions() {
         says("", "$C(j)");
         says("-1", "j^2");
@@ -260,7 +321,7 @@ class CalculatorTest {
         says("", "$Two(a, b): $Sum(a, b), $Sum(c, b, 1)");
         says("", "$Two(6, y)");
         says("3\n4", "y, c");
-        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$Q(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$Sum(s, a, b = a): a + b = s\n$Two(a, b): $Sum(a, b), $Sum(c, b, 1)", ":macros");
+        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$D(a = e): a^2 = 0, a != 0\n$S(a = h): a^2 = 1, a != 1, a != -1\n$Sum(s, a, b = a): a + b = s\n$Two(a, b): $Sum(a, b), $Sum(c, b, 1)", ":macros");
         says("", ":clear");
         assertTrue(c.enter("$Sum(1, 2)").startsWith("cannot read that: there is no $Sum"));
     }

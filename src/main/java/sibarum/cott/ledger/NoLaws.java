@@ -44,6 +44,7 @@ public final class NoLaws {
 
     private int builtSize = -1;
     private int builtDefinitions = -1;
+    private int builtDifferences = -1;
     private final List<Integer> parent = new ArrayList<>();
     /** The whole number a value is, by its id as it stands. */
     private final Map<Integer, BigInteger> wholes = new HashMap<>();
@@ -75,11 +76,18 @@ public final class NoLaws {
         if (find(entries.get(x)) == find(entries.get(y))) {
             return Answer.of(Set.of(true));
         }
+        if (ledger.differences().stream().anyMatch(d -> is(d.left(), x) && is(d.right(), y) || is(d.left(), y) && is(d.right(), x))) {
+            return Answer.of(Set.of(false));
+        }
         String why = open(x);
         if (why == null) {
             why = open(y);
         }
         return why == null ? Answer.of(Set.of(false)) : Answer.unsettled(EITHER, why);
+    }
+
+    private boolean is(int x, int y) {
+        return find(entries.get(x)) == find(entries.get(y));
     }
 
     /** The entry as a whole number, or as a value of its own with the shortest closing that gives it. For looking at only. */
@@ -166,11 +174,13 @@ public final class NoLaws {
     }
 
     private void build() {
-        if (builtSize == ledger.size() && builtDefinitions == definitions()) {
+        if (builtSize == ledger.size() && builtDefinitions == definitions()
+                && builtDifferences == ledger.differences().size()) {
             return;
         }
         builtSize = ledger.size();
         builtDefinitions = definitions();
+        builtDifferences = ledger.differences().size();
         parent.clear();
         wholes.clear();
         wholeClass.clear();
@@ -250,6 +260,9 @@ public final class NoLaws {
                 changed = true;
             }
             close();
+        }
+        if (collapsed == null && ledger.differences().stream().anyMatch(d -> is(d.left(), d.right()))) {
+            collapsed = Ordinary.NOT_DIFFERENT;
         }
         // Marks are kept by the values as they stand at the end.
         Set<Integer> marked = new HashSet<>();

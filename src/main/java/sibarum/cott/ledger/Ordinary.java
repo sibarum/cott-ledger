@@ -22,8 +22,8 @@ import java.util.function.IntFunction;
  * The reading in which laws belong to values. A value is <em>ordinary</em> until something shows that it is not, and the laws of arithmetic are
  * used only where everything they touch is ordinary. The rest is left with the lines of the ledger, as in {@link NoLaws}.
  *
- * <p>An unknown needs no definition. It is carried along by name, and what is said of it with {@link Ledger#equate} is used wherever it bears on
- * a question. An ordinary value is a number, real or not.
+ * <p>An unknown needs no definition. It is carried along by name, and what is said of it with {@link Ledger#equate} and
+ * {@link Ledger#differ} is used wherever it bears on a question. An ordinary value is a number, real or not.
  *
  * <p>These are not ordinary:
  * <ul>
@@ -143,8 +143,8 @@ public final class Ordinary {
         }
     }
 
-    /** What a line makes zero where order matters, and the unknowns behind it. */
-    private record Ordered(Words zero, Set<Integer> from) {}
+    /** What a line makes zero where order matters, or says is not if it {@code differs}, and the unknowns behind it. */
+    private record Ordered(Words zero, Set<Integer> from, boolean differs) {}
 
     /** A written value, and how tightly it holds together: a sum, a product, a power, or one thing. */
     private record Piece(String text, int holds) {
@@ -158,6 +158,8 @@ public final class Ordinary {
     private static final int PRODUCT = 2;
     private static final int POWER = 3;
     private static final int ONE_THING = 4;
+
+    static final String NOT_DIFFERENT = "two things that were said to differ are the same";
 
     private static final Set<Boolean> EITHER = Set.of(true, false);
     private static final int MAX_NUMBER_POWER = 4096;
@@ -184,7 +186,7 @@ public final class Ordinary {
     /** The same where order matters, for entries with no ordinary value. */
     private Mixed[] ownMixed;
     private final Map<Integer, Mixed> sharedMixed = new HashMap<>();
-    private Rules rules = new Rules(List.of());
+    private Rules rules = new Rules(List.of(), List.of());
     /** Whether something was too long to write out, and there were no rules yet to shorten it. */
     private boolean early;
     private boolean ruled;
@@ -204,6 +206,8 @@ public final class Ordinary {
     private List<Line> lines = List.of();
     /** What the lines make zero. */
     private List<Poly> zero = List.of();
+    /** What was said not to be zero. */
+    private final List<Poly> notZero = new ArrayList<>();
     /** What was already worked out from the same polynomials and sides. */
     private final Map<List<Set<Poly>>, List<Poly>> made = new HashMap<>();
     /** The unknowns that only so many numbers fit, oldest first, and whether a real one does. Worked out when first asked for. */
@@ -237,6 +241,10 @@ public final class Ordinary {
         if (find(x) == find(y)) {
             return Answer.of(Set.of(true));
         }
+        if (ledger.differences().stream().anyMatch(d -> find(d.left()) == find(x) && find(d.right()) == find(y)
+                || find(d.left()) == find(y) && find(d.right()) == find(x))) {
+            return Answer.of(Set.of(false));
+        }
         if ((value(x) == null || value(y) == null) && mixed(x) != null && mixed(y) != null) {
             return sameMixed(mixed(x), mixed(y));
         }
@@ -258,7 +266,7 @@ public final class Ordinary {
             }
             Poly apart = a.top().times(b.bottom()).minus(b.top().times(a.bottom()));
             return Basis.vanishes(apart, left) ? Answer.of(Set.of(true))
-                    : Basis.never(apart, left) ? Answer.of(Set.of(false)) : Answer.of(EITHER);
+                    : never(apart, left) ? Answer.of(Set.of(false)) : Answer.of(EITHER);
         } catch (Algebra.TooLarge e) {
             return Answer.unsettled(EITHER, e.getMessage());
         }
@@ -599,6 +607,22 @@ public final class Ordinary {
         return out;
     }
 
+    /** Whether {@code p} is zero nowhere that these are and nothing is that was said not to be. */
+    private boolean never(Poly p, List<Poly> zero) {
+        if (p.isNumber() || Basis.never(p, zero)) {
+            return !p.isZero();
+        }
+        if (notZero.isEmpty()) {
+            return false;
+        }
+        List<Poly> with = new ArrayList<>(zero);
+        with.add(p);
+        for (Poly d : notZero) {
+            with = Basis.without(with, d);
+        }
+        return clashes(with);
+    }
+
     private static boolean clashes(List<Poly> zero) {
         return zero.size() == 1 && zero.getFirst().isNumber();
     }
@@ -608,7 +632,7 @@ public final class Ordinary {
         Basis basis = new Basis(zero);
         Set<Poly> seen = new HashSet<>();
         for (Poly side : sides) {
-            if (Basis.never(side, zero) || !seen.add(basis.reduce(side))) {
+            if (never(side, zero) || !seen.add(basis.reduce(side))) {
                 continue;
             }
             Poly p = side;
@@ -636,7 +660,7 @@ public final class Ordinary {
     // ---- building ----
 
     private void build() {
-        List<Integer> now = new ArrayList<>(List.of(ledger.size(), ledger.equations().size()));
+        List<Integer> now = new ArrayList<>(List.of(ledger.size(), ledger.equations().size(), ledger.differences().size()));
         for (int id = 0; id < ledger.size(); id++) {
             if (ledger.entry(id) instanceof Entry.Unknown) {
                 now.add(ledger.definition(id).orElse(-1));
@@ -664,7 +688,8 @@ public final class Ordinary {
     private boolean attempt() {
         clash = null;
         zero = List.of();
-        rules = new Rules(List.of());
+        notZero.clear();
+        rules = new Rules(List.of(), List.of());
         early = false;
         ruled = false;
         brought.clear();
@@ -993,22 +1018,37 @@ public final class Ordinary {
                 ordered(out, closeMixed(c.op(), mixed(id), mixed(c.side())), mixed(c.total()));
             }
         }
+        for (Ledger.Difference d : ledger.differences()) {
+            Mixed a = mixed(d.left());
+            Mixed b = mixed(d.right());
+            if (a != null && b != null) {
+                out.add(new Ordered(a.words().minus(b.words()), a.with(Words.ZERO, b).from(), true));
+            }
+        }
         return out;
     }
 
     private static void ordered(List<Ordered> out, Mixed a, Mixed b) {
         if (a != null && b != null && !a.words().equals(b.words())) {
-            out.add(new Ordered(a.words().minus(b.words()), a.with(Words.ZERO, b).from()));
+            out.add(new Ordered(a.words().minus(b.words()), a.with(Words.ZERO, b).from(), false));
         }
     }
 
     private Rules rules(List<Ordered> ordered) {
         List<Words> all = new ArrayList<>(zero.stream().map(Words::of).toList());
-        ordered.forEach(o -> all.add(o.zero()));
+        List<Words> not = new ArrayList<>();
+        ordered.forEach(o -> (o.differs() ? not : all).add(o.zero()));
         TreeSet<Integer> names = new TreeSet<>();
         all.forEach(w -> names.addAll(w.unknowns()));
+        for (Words w : not) {
+            names.addAll(w.unknowns());
+            // What is ordinary and not zero can be divided by.
+            if (w.isOrdinary() && !w.isNumber() && w.unknowns().stream().allMatch(id -> id >= 0)) {
+                names.add(under.computeIfAbsent(w.ordinary(), _ -> -10 - under.size()));
+            }
+        }
         under(names, all);
-        return new Rules(all);
+        return new Rules(all, not);
     }
 
     /** The rules, with what is known of any fraction in {@code about}. */
@@ -1190,6 +1230,7 @@ public final class Ordinary {
     // ---- what the lines make zero ----
 
     private List<Line> lines() {
+        notZero.clear();
         List<Line> out = new ArrayList<>();
         Map<Integer, Integer> first = new HashMap<>();
         for (int id = 0; id < ledger.size(); id++) {
@@ -1215,7 +1256,28 @@ public final class Ordinary {
                 default -> { }
             }
         }
+        for (int k = 0; k < ledger.differences().size(); k++) {
+            Ledger.Difference d = ledger.differences().get(k);
+            differ(out, value(d.left()), value(d.right()), d, -1 - k);
+        }
         return out;
+    }
+
+    /** What differs is a side that is not zero, as what is divided by is. It has a key of its own, below those of entries. */
+    private void differ(List<Line> out, Value a, Value b, Ledger.Difference d, int key) {
+        if (a == null || b == null) {
+            return;
+        }
+        Poly p = a.top().times(b.bottom()).minus(b.top().times(a.bottom()));
+        if (p.isNumber() && !p.isZero()) {
+            return;
+        }
+        Set<Integer> unknowns = new TreeSet<>(unknowns(d.left()));
+        unknowns.addAll(unknowns(d.right()));
+        Value both = a.with(Poly.ONE, Poly.ONE, b);
+        both.sides().put(key, p);
+        out.add(new Line(Poly.ZERO, both.sides(), unknowns, both.from()));
+        notZero.add(p);
     }
 
     /** {@code base^(p/q)} is some value whose {@code q}th power is {@code base^p}. */
@@ -1281,7 +1343,9 @@ public final class Ordinary {
         Set<Poly> polys = new LinkedHashSet<>();
         Set<Poly> sides = new LinkedHashSet<>();
         lines.forEach(l -> {
-            polys.add(l.zero());
+            if (!l.zero().isZero()) {
+                polys.add(l.zero());
+            }
             sides.addAll(l.sides().values());
         });
         List<Set<Poly>> key = List.of(polys, sides);
@@ -1306,9 +1370,18 @@ public final class Ordinary {
         Set<Integer> isNew = new HashSet<>();
         Set<Integer> held = new HashSet<>(numbers.keySet());
         Set<Integer> isMixed = new HashSet<>();
+        // What was divided and put together again is what it was, so x/0 * 0 says nothing of x.
+        Set<Node> back = new HashSet<>();
+        for (int id = 0; id < ledger.size(); id++) {
+            if (ledger.entry(id) instanceof Entry.Completed c) {
+                back.add(new Node(symbol(c.op()), find(id), find(c.side())));
+            }
+        }
         for (int id = 0; id < ledger.size(); id++) {
             if (own[id] == null && ownMixed[id] == null && open[id] == null) {
-                isNew.add(find(id));
+                if (!(ledger.entry(id) instanceof Entry.Closed c) || !back.contains(new Node(symbol(c.op()), find(c.left()), find(c.right())))) {
+                    isNew.add(find(id));
+                }
             } else if (own[id] == null && ownMixed[id] != null) {
                 Words w = ownMixed[id].words();
                 int here = find(id);
@@ -1364,13 +1437,13 @@ public final class Ordinary {
 
     /** Tells the lines what the laws found, where that needs no condition. Says whether that was anything new. */
     private boolean settle() {
-        List<Poly> sure = zero(lines.stream().filter(l -> l.sides().values().stream().allMatch(s -> Basis.never(s, zero))).toList());
+        List<Poly> sure = zero(lines.stream().filter(l -> l.sides().values().stream().allMatch(s -> never(s, zero))).toList());
         Basis basis = new Basis(sure);
         Map<Poly, Integer> found = new HashMap<>();
         boolean out = false;
         for (int id = 0; id < ledger.size(); id++) {
             Value v = own[id];
-            if (v == null || numbers.containsKey(find(id)) || !v.sides().values().stream().allMatch(s -> Basis.never(s, sure))) {
+            if (v == null || numbers.containsKey(find(id)) || !v.sides().values().stream().allMatch(s -> never(s, sure))) {
                 continue;
             }
             Optional<Poly> turned = Basis.reciprocal(basis.reduce(v.bottom()), sure, List.of());
@@ -1480,6 +1553,9 @@ public final class Ordinary {
                     }
                 }
             }
+        }
+        if (clash == null && ledger.differences().stream().anyMatch(d -> find(d.left()) == find(d.right()))) {
+            clash = NOT_DIFFERENT;
         }
     }
 
