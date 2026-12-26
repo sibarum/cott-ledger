@@ -1,403 +1,296 @@
 # COTT ledger
 
-A ledger of mathematical expressions, kept exactly as written, with exact readings on top. It is a first version, made to
-test some of the [hypotheses](../cott-lean/Distinctions/docs/hypotheses.md) in `cott-lean`: H1, H2, H4, H5, H7 and H8.
+**A calculator that was never taught complex numbers, and can do them anyway.**
 
-## The idea
-
-**The ledger** (`Ledger`, `Entry`) only grows. An entry says how a value is asked for, never what it is:
-
-| entry | known | asked for |
-|---|---|---|
-| whole number | | |
-| closed | both sides | `a + b` or `a * b` |
-| completed | a closing and one side | the other side: subtraction and division |
-| opened | both closings | the two sides of a pair |
-| acting | a number and a value | that many of the value joined: `number * value` by `+`, `value ^ number` by `*` |
-| unknown | its own definition, which may mention it | whatever fits |
-
-It simplifies nothing, and writing an entry does not claim that anything fits it. `x - x`, `1/0` and `x = x + 1` are
-all good entries.
-
-**A reading** says what entries come to:
-
-* `NewPairs`: every opened pair is new. No side is told from its partner.
-* `Reals`: every side is a real number. The two sides are fixed but not which is which, so an answer is the set of
-  possibilities *not ruled out yet*. Every entry it rests on has to be real, what cancels included. `settle` makes a measurement, and what rests on the same pairs then agrees with it.
-* `Counts`: an entry is so many of each of several bases. A question about values that join becomes a question about the
-  numbers acting on the bases, one level down. The same code does `3 * x + 4 * x` and `2^3 * 2^4`: each is `3 + 4` of its base, written as
-  an entry. So dividing by a base and taking a logarithm to it are one question.
-
-  The bases come from the question. By `*` they are whole numbers that share no factor with each other, found by taking
-  out common divisors, so nothing has to be factored into primes. If the numbers differ on such bases, the values differ,
-  and bounds on logarithms then give the order.
-
-* `Slopes`: moves one entry and says what the others do. If `x` becomes `x + s`, what mentions it becomes a series in `s`, worked
-  out exactly up to any power, with no limits and nothing small. `slopes(y, x, at, order)` gives the value, the slope, the
-  slope of the slope and so on. They are written as entries, so `Reals` and the rest can be asked about them.
-
-  The side of a pair, or an entry that mentions itself, moves so that it goes on fitting. So the slope of a root is found
-  without working out the root.
-
-  Where a division comes to `0/0` at the place, the zeros that both parts start with are left out, and one series fits what is left. So
-  `(x * x - 4)/(x - 2)` at `2` has the value `4` and the slope `1`. The entry put there is still `0/0`: the `4` belongs to the moving.
-
-* `Loops`: reads **links** and nothing else. `link(from, to, step)` says that turning by `step` from the direction of one node
-  gives the direction of the next. The nodes may be unknowns with no value. Going round a loop, the links either contradict
-  each other, or agree and undo themselves, or agree and leave a whole number of full turns, which is a twist.
-
-  A direction is an unreduced pair, turning is multiplication, and full turns are counted by the signs of the pair as it
-  passes the start. There are no angles, and `NoAnglesTest` keeps it so. Which side of the pair is the unit is chosen by
-  whoever reads; the other side gives the opposite count.
-
-* `Around`: counts the zeros and poles of a fraction in `x` inside a loop, by how often it turns as `x` goes round. The loop is
-  straight from corner to corner, and `count(y, x, corners)` is exact however few there are. Each side is cut only until the
-  curve on every piece lies to one side of zero. Whether a zero is on the loop itself is decided exactly, and then nothing fits.
-
-  `zeros(y, x, within)` finds every zero, each in a box of its own as small as asked for, by cutting a box and counting in each
-  part. It says how often each is repeated, and none can be missing, since the counts have to add up.
-
-* `CoupledLoops`: reads links by two pairs at once, where the order of steps matters. `couple(a, b, sum)` says how the pairs
-  stand to each other: `a * b` is itself a side of a pair with that sum. A step and its negative are one orientation, so a
-  loop that comes back is either undone or twisted, and there is no further count.
-
-  A step is one entry. Links that share it go the same way, even where the way is not decided.
-
-* `Together`: asks whether steps can all have values at once, with coupled systems side by side. A value for a step is one
-  side of the step's own pair, as a number. Each loop holds only steps that commute. When loops cannot be met together it
-  names the ones that clash, none of which can be left out.
-
-* `Debts`: not a reading of entries, but a small model beside them. Nodes are owed something or have some to spare, and it moves along
-  links, which may flip its sign or multiply it. A flow is taken apart into what *settles* (it runs downhill between heights) and what *circles* (it leaves every
-  node as it was). A flow is also the record of the move, so running it back undoes it.
-  It cannot hold how often something went round, so a parcel keeps that count.
-
-* `DebtGraph`: a graph of `+` and `*` that finds its own links. Every place has a value, guessed or held, and a closing that does
-  not hold has a debt. The places are the links, and a round passes the debts along them once. Where both sides of a `*`
-  change, one change times the other lands too: the corner.
-
-* `Residues`: remembers what cancelled. An entry comes to a `Memory`, its value and beside it whatever `+` erased on the way, by how many
-  zeros it is on. So `3 - 3` is `0` with `3` on one zero, `5 - 5` is `0` with `5` on one, and they are not the same. A `0` that came from
-  cancelling can be divided by, and multiplying by it again gives back what was there. `Memory.undo` gives every left side a closing may have had, from the
-  result and its right side.
-
-  `t - s` is read as `t + (-s)`, so that the cancelling is carried out. Read as "what and `x` make `x`", `x - x` would be a bare `0` and
-  keep nothing. A `0` as typed is one zero, `0^1`, as `1` is `0^0`: it is what `1 - 1` comes to. The values are the ordinary ones, which is proved in `LedgerMemory.lean` in `cott-lean`.
-
-  Ones are counted as well, since `1` is `0^0` and `1 * 1` is `0^(2 * 0)`. Every number as typed but `0` has one `1`, a product has those of its factors,
-  and different counts stay apart in a sum. `1^m - 1^n` is `0^(m/n)`. Dividing takes ones out and leaves the last, so `1/1` is `1`. What it did not
-  find is owed: `1/1^2` is `1`, owes a one, and times `1^2` it is `1` again. Each entry is finished before anything uses it, and what owes stands as
-  one `1` there, so `1/1^2 - 1` is `0`. Zeros keep the ones multiplied into them: `5 * 0` has the one of the `5`, and `5 - 5` has none. They have the same
-  amounts and are not the same.
-
-* `Readings`: every value in one way or two. The first is exact, the simplest expression in whole numbers. The second says about what
-  decimal it is, and is left out if the first is a plain whole number.
-
-  | written | exact | about |
-  |---|---|---|
-  | `2 + 3` | `5` | |
-  | `3/6` | `1/2` | `0.5` |
-  | `2 * 3` | `6*1` | `6` |
-  | `3 - 3 + 5` | `5 + (3 - 3)` | `5` |
-  | `1/(1 + 0)` | `1/(1 + 0)` | `1` |
-  | `1/0` | `1/0` | no number |
-  | `8^(1/2)` | `2*2^(1/2)` | `2.82842712474...` |
-  | `x` with `x = 1 + 1/x` | `(1 + 5^(1/2))/2` or `(1 - 5^(1/2))/2` | `1.61803398874...` or `-0.618033988749...` |
-
-  The exact one keeps the zeros and ones that `Residues` does, and says so as an expression. Written to a ledger again, it is read the same. A quotient
-  that never ends is left as it is, and times what is under it, it is what is over it. Added to something, it stays beside it, so
-  `1/(1 + 0) - 1/(1 + 0)` is kept as written.
-
-  Ones are not counted where there are roots, or unknowns that lines or loops say something of. Zeros are kept there by keeping what was written.
-  If no square root says what an unknown is, it is given as a zero of its polynomial, `root of x^5 - x - 1`, even where some other expression would do.
-  An answer that divided by an unknown does not say that it may not be 0; `Ordinary` does.
-
-* `NoLaws`: assumes no law at all: not grouping, not order, not that `*` goes through `+`, and not that `0` or `1` leaves anything as it
-  was. Whole numbers are added and multiplied by their tables, and every other closing is a value of its own. Two entries are the same only
-  if the lines make them so. A completion is the one value already there that completes it, and if there is none it is a new value with
-  that one line. So `1/0` completes, to a value `ω` with `ω * 0 = 1`.
-
-  The old proof that this makes `1 = 2` went `1 = ω * 0 = ω * (2 * 0) = (ω * 2) * 0`, and the last step is grouping. Here `ω * (2 * 0)`
-  is `1` and `2 * (ω * 0)` is `2`, while `(ω * 2) * 0` is neither. The rings that the other readings use have every law, and their
-  "nothing fits" for `1/0` comes from those laws.
-
-* `Ordinary`: laws belong to values. A value is ordinary until something shows that it is not, and the laws are used only where everything
-  they touch is ordinary. An unknown needs no definition: it is carried along by name, and `equate(a, b)` says that any two entries are
-  the same, and `differ(a, b)` that they are not. So after `x = 2 - y`, `x^2 + 2 * x * y + y^2` is `4`, though neither has a value.
-
-  Not ordinary are what completes a side of zero, an unknown that no ordinary value fits, and what is made from those, unless the lines bring
-  it back: `1/0` is not, and `1/0 * 0` is `1`. An answer that divided by something that may be zero says so: `x/x` is `1` if `x` is not `0`.
-  Where the answer still shows what it divides by, as `1/(x + 1)` does, nothing more is said of that.
-  If a later line makes it `0`, the answer is worked out again without that law.
-
-  Where no ordinary value fits, less is given up first: only that order does not matter, and that a product is zero only if one of its sides is.
-  So after `i^2 = -1`, `j^2 = -1`, `i * j = k` and `j * i = -k`, which no numbers fit, `j * k` is `i` and `1/(1 + i)` is
-  `1/2 - 1/2 * i`. Ordinary values go past these as before, so `x * i` is `i * x`. An answer is multiplied out only if something that was said
-  can be used on it, and otherwise stays as written if that is shorter. Only if that does not fit either, as for `x = x + 1`, is nothing
-  left but the lines. What the lines make is then worked out as rules for words (`Words`, `Rules`).
-
-  `differ` can rule out the last number that would fit. `e^2 = 0` makes `e` zero, but if `e` is also said to differ from `0`, no number is left, and
-  `e` is a dual number: `(x + e)^3` is `x^3 + 3 * x^2 * e`. What differs from `0` can be divided by with no condition.
-
-  What the lines make together is a Gröbner basis (`Basis`). An ordinary value is a number, real or not. The lines are said to disagree
-  only if they make two numbers one, or two things that were said to differ, with no law but the tables of numbers.
-
-`Ordinary`, `NoLaws` and `Readings` are the only readings that read `equate` and `differ`.
-
-In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
-`a * a = s * a - p`. No unit has a name, in the code or in the ledger.
-
-```java
-Ledger l = new Ledger();
-int x = l.unknown();
-l.define(x, l.divide(l.whole(-1), x));                            // x = -1/x
-
-new Reals(l).compare(x, l.whole(0)).nothingFits();                // true
-new NewPairs(l).same(l.multiply(x, x), l.whole(-1));              // settled: true
-```
-
-An entry that mentions itself is kept by the same kind of rule, whatever its degree: `x = x^5 - 1` has `x^5 = x + 1`, and nothing
-is solved. Two entries are the same if what is left of them after that is the same.
-
-Unknowns can be defined through each other, as `x = y + 1` with `y = x * x`. If one of them is on every loop, it is kept like that and the
-others are what their definitions come to. If none is, as in `x = x * x - y` with `y = y * y - x`, a Gröbner basis says what the definitions
-make together (`Mutual`). If it holds a number they clash, and if it says every unknown is a polynomial in one of them, that one is kept and
-the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept and that this is all they say.
-
-## The calculator
-
-`mvn compile`, then `./calc`, or `.\calc` in PowerShell. Names become unknowns, operations become entries.
-Numbers are read by `Readings`, exactly and then as a decimal, and the rest by `Ordinary`.
+Tell it that there is something called `i` whose square is `-1`:
 
 ```
-> (x+y)^2
-(x + y)^2
-> x = 2 - y
-> (x+y)^2
-4
-> x^2 + 2 x y + y^2
-4
-> x + y =? 2
+> i^2 = -1
+> (2 + 3i)(1 - i)
+5 + i
+> 1/(3 + 4i)
+3/25 - 4/25 i
+> (1 + i)^8
+16
+```
+
+Any decent math program can do this, and many can do far more. What is interesting here is how it is done. Nothing in this
+calculator says how to multiply two complex numbers, or how to divide them. It knows whole numbers, the ordinary laws of
+algebra, and how to work out what follows from the things you tell it. The first line was all it needed.
+
+The same goes for everything below: quaternions, derivatives, Taylor series. None of them is a feature. Each is a line
+or two that you type.
+
+*Every box on this page is a real session, and each one starts from nothing. A line with `=` tells the calculator something.
+A line without one asks. A space means multiply.*
+
+## Two numbers and no square root
+
+You don't even have to mention the square root of `-1`. Ask for two numbers that add up to `0` and multiply to `1`:
+
+```
+> i + n = 0
+> i n = 1
+> i^2
+-1
+> (a + b i)(c + d i)
+a c + a d i + b c i - b d
+```
+
+The first line makes `n` the same as `-i`. The second then says that `i` times `-i` is `1`, so `i^2` has to be `-1`. The last answer
+is the rule for multiplying complex numbers, which textbooks often give as the definition. Here it is a consequence.
+
+## Quaternions: when order matters
+
+In 1843 William Rowan Hamilton found a number system with *three* square roots of `-1`. It has a price: `i j` and `j i` are not the
+same. Today it is widely used to turn things in 3D graphics and to steer spacecraft.
+
+```
+> i^2 = -1, j^2 = -1, i j = k, j i = -k
+no ordinary value fits i, j, k, so the order of * may matter there
+> j k
+i
+> k^2
+-1
+> (1 + i)(1 + j)
+1 + i + j + k
+> (1 + j)(1 + i)
+1 + i + j - k
+> 1/(1 + i + j + k)
+1/4 - 1/4 i - 1/4 j - 1/4 k
+```
+
+Look at the reply to the first line. Nobody told the calculator that this system is different. It noticed that no ordinary numbers
+could fit, and stopped assuming that order doesn't matter. (It also stopped assuming that a product is zero only if one of its
+sides is, which will be useful in a moment.) The rest of the multiplication table, such as `j k = i`, it worked out.
+
+It can turn things, too. Multiply by `q` on one side and divide by it on the other, and the three directions trade places:
+
+```
+> i^2 = -1, j^2 = -1, i j = k, j i = -k
+no ordinary value fits i, j, k, so the order of * may matter there
+> q = (1 + i + j + k)/2
+no ordinary value fits q, so the order of * may matter there
+> q i / q
+j
+> q j / q
+k
+> q k / q
+i
+```
+
+That is a third of a full turn, about the diagonal of a cube.
+
+## Derivatives, from a number that is almost zero
+
+Can something that isn't zero have a square that is? Not among ordinary numbers, and the calculator knows it:
+
+```
+> e^2 = 0
+> e
+0
+```
+
+So insist:
+
+```
+> e^2 = 0, e != 0
+no ordinary value fits e, so the order of * may matter there
+> (x + e)^2
+x^2 + 2 x e
+> (x + e)^5
+x^5 + 5 x^4 e
+> (3 + e)^4
+81 + 108 e
+```
+
+If you have taken calculus, look at what stands in front of `e`. The derivative of `x^2` is `2x`. The derivative of `x^5` is `5x^4`. The slope
+of `x^4` at `3` is `108`.
+
+Think of `e` as a nudge so small that its square is nothing at all. Nudge `x`, and the answer moves by the slope times the nudge. These
+are the *dual numbers*, and software that needs exact derivatives often uses them. Quotients work just as well, with no quotient rule:
+
+```
+> e^2 = 0, e != 0
+no ordinary value fits e, so the order of * may matter there
+> 1/(x + e)
+(x - e)/x^2
+```
+
+That is `1/x - (1/x^2) e`, and the derivative of `1/x` is indeed `-1/x^2`.
+
+## Taylor series, by waiting longer to reach zero
+
+If `e^2 = 0` gives the slope, what if `e` takes longer to vanish?
+
+```
+> e^6 = 0, e^5 != 0
+no ordinary value fits e, so the order of * may matter there
+> 1/(1 - e)
+1 + e + e^2 + e^3 + e^4 + e^5
+> 1/(1 + e)^2
+1 - 2 e + 3 e^2 - 4 e^3 + 5 e^4 - 6 e^5
+> 1/(1 - e - e^2)
+1 + e + 2 e^2 + 3 e^3 + 5 e^4 + 8 e^5
+```
+
+These are Taylor series, up to the fifth power. All we did was ask for a division. The numbers in the last one are
+`1, 1, 2, 3, 5, 8`: the Fibonacci numbers.
+
+It works around any point, not only `0`:
+
+```
+> e^4 = 0, e^3 != 0
+no ordinary value fits e, so the order of * may matter there
+> (x + e)^5
+x^5 + 5 x^4 e + 10 x^3 e^2 + 10 x^2 e^3
+```
+
+You can also bring series of your own. The calculator doesn't know what a sine is, but give it the first terms of sine over the first
+terms of cosine and it finds those of the tangent:
+
+```
+> e^6 = 0, e^5 != 0
+no ordinary value fits e, so the order of * may matter there
+> (e - e^3/6 + e^5/120)/(1 - e^2/2 + e^4/24)
+e + 1/3 e^3 + 2/15 e^5
+```
+
+## Mixing them
+
+Since a number system is only a few lines, you can use several at once. The common ones have short names: `$C()` for the complex numbers,
+`$H()` for the quaternions, `$D()` for the dual numbers, and `$S()` for the *split-complex* numbers, where `h^2 = 1` although `h` is
+neither `1` nor `-1`. They are only shorthand for lines you could type yourself, and `:macros` shows them.
+
+Complex and dual numbers together give the slope of `x^3` at `i`, which is `3 i^2`, or `-3`:
+
+```
+> $C()
+> $D()
+no ordinary value fits e, so the order of * may matter there
+> (i + e)^3
+-i - 3 e
+```
+
+Multiply `i` by the split-complex `h`, and you have another square root of `-1` that is not `i`:
+
+```
+> $C()
+> $S()
+no ordinary value fits h, so the order of * may matter there
+> (i h)^2
+-1
+> i h =? i
+different
+```
+
+With quaternions and dual numbers you have to say how they get along, because nothing about either one settles it. Say that order
+doesn't matter between them, and you have the *dual quaternions*, which robotics uses to describe turning and moving in one go:
+
+```
+> $H()
+no ordinary value fits i, j, k, so the order of * may matter there
+> $D()
+no ordinary value fits e, so the order of * may matter there
+> e i = i e, e j = j e
+> e k =? k e
 same
-> x
-2 - y
-> w = 1/0
-no ordinary value fits w, so the laws are not used there
-> w*0
-1
-> 3/6
-1/2  ~  0.5
-> 5 - 5
-5 - 5  ~  0
-> 1 + 2*3
-1 + 6*1  ~  7
+> (1 + 2 e i)(1 + 3 e j)
+1 + 2 i e + 3 j e
 ```
 
-* What comes to a number is read exactly, with the zeros and ones that are left, and then about what decimal it is, unless it is a plain
-  whole number. What is said by names is given in terms of them, and so is anything whose order may matter. Questions with `=?` are about
-  the ordinary values, so `5 - 5 =? 0` is `same`, and `0/0 =? 1` is not settled though `0/0` reads as `1`.
+We never mentioned `k`. It is `i j`, so its answer follows. In the last line, a move along `i` and then one along `j` are multiplied, and the
+moves add up, as they should.
 
-* A line with `=` says that things are the same. It never puts a new value in place of an old one, so `x = 5` and then `x = 6` do not fit,
-  and the second is left out. A line without `=` asks what something comes to.
-* `=?` asks whether two things are the same, as `i h =? h i`. With commas it is asked whether all of it is so. One line cannot both ask and say.
-* `!=` says that two things differ: after `x != 0`, `x/x` is `1` with no condition. `x !=? 2` asks, and the answer is `yes` or `no`. It stands
-  between two things only.
-* A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
-  `x(y + 1)`.
-* `-x^2` is `-(x^2)`, `a^b^c` is `a^(b^c)`, and `0.1` is exactly `1/10`.
-* A comma puts several things on one line. They are said together or, if they do not fit, not at all.
-* A macro is a name for such a line. `$C()` is built in, and is `$C(a = i, b = -a): a + b = 0, a b = 1`. So `$C()` says `i + (-i) = 0` and
-  `i (-i) = 1`, and then `(2 + 3i)(1 - i)` is `5 + i`. `$C(j)` says it of `j`, and `$C(p, q)` of two names.
+## Make up your own
 
-  `$H(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions. `$D(a = e)` says `a^2 = 0, a != 0`, the dual
-  numbers, and `$S(a = h)` says `a^2 = 1, a != 1, a != -1`, the split-complex numbers.
+None of these systems is special to the calculator, so yours will do as well as the famous ones. Take two things that square to `1`, and let
+swapping them flip the sign:
 
-  `$C()?` asks whether all that the macro says is so.
+```
+> a^2 = 1, b^2 = 1, a b = -b a
+no ordinary value fits a, b, so the order of * may matter there
+> (3a + 4b)^2
+25
+> (a b)^2
+-1
+```
 
-  Typing a line like that makes a macro. What it is called with are expressions. A parameter left out is its default, which may mention those
-  before it, and any other name in a macro is the same as outside it. A macro may use those made before it, but not itself.
-* `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are.
-* `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
-* Lines can be given as arguments: `./calc "x = 2 - y" "(x+y)^2"`. In `cmd` use the quotes, since it takes out any `^` that has none.
+The first answer is Pythagoras: go `3` one way and `4` the other, and the distance squared is `25`. The second is a square root of `-1`
+that nobody asked for. You have found a small *Clifford algebra*.
 
-## What the tests show
+Or let the order of two things differ by exactly `1`:
 
-| question | answer |
-|---|---|
-| `x - x` | kept as written; reads as `0` |
-| `x = -1/x` | no real number fits; with new pairs, `x * x = -1` |
-| `x * x` or `x - x` for that `x`, among real numbers | nothing fits either, though `x` cancels |
-| `x = -1/x` and `y = -1/y`, written separately | with new pairs, `x * y` squares to `1` and is neither `1` nor `-1`: the tessarines |
-| the same three times over | the tricomplex numbers: three values with a product of zero, though no two of them have one |
-| `e = e + e * e` | with new pairs, `e * e = 0` though `e` is not `0`; `(3 + e)^3 = 27 + 27 * e`, and the last `27` is the slope of `x^3` at `3` |
-| two of those, `e` and `d` | `(3 + e + d)^3` has `18 * e * d`, and `18` is the slope of the slope |
-| `p = p * p` | with new pairs, neither `0` nor `1`; `p` and `1 - p` cut everything into two halves that do not touch |
-| `x = 1 - 1/x` | with new pairs, `x^3 = -1` though `x` is not `-1`; no real number fits |
-| `i = -1/i` and `r = i/r` | with new pairs, `r^4 = -1`, and `r + 1/r` squares to `2` |
-| `x = 1 + 1/x` | `1.618...` or `-0.618...` |
-| `1/x` at `2`, moved thirty times over | every slope exactly |
-| `(x * x - 4)/(x - 2)` at `2`, as `x` moves | `4`, with slope `1` |
-| `x/(x * x)` at `0`, as `x` moves | nothing fits: the side has more zeros than the total |
-| `(1/x) * x` at `0`, as `x` moves | nothing fits, since it asks for `1/0` there |
-| random `(p * q)/q` at a zero of `q` | every slope is that of `p` |
-| `y = x/y` at `x = 3` | slope `1/(2 * y)`, and settling which root `y` is settles the sign of its slope |
-| the same at `x = 0` | not settled: the two roots meet |
-| slopes of random entries, some of which mention themselves | agree with putting in small values, `e = e + e * e` |
-| `x^5 - x - 1` inside a square round zero | five zeros, and one of them in a thin box round the real numbers from `1` to `2` |
-| `x^2 - 2` in a box with `√2` a millionth inside its edge, then outside | one zero, then none |
-| the same with `√2` on the edge | nothing fits |
-| all zeros of `(x^2 - 2)^3 * (x - 1) * (x - 1001/1000)` | four, of which `√2` and `-√2` three times each |
-| random zeros and poles in random loops, which may cross themselves | agrees with counting where the loop crosses a line |
-| `x = x^5 - 1` | with new pairs, `x^5 = x + 1` and `1/x = x^4 - 1`; the one real number is `1.16730397826...` |
-| `x = (x^3 + 1)/3` | three real numbers fit, and `x * x - 2` is always another of them; settling both leaves one |
-| `x = 2/(x * x)` against `2^(1/3)` | same |
-| `y = y^3 - √2` against that `√2` | same, whichever side it is |
-| random loops made from known zeros | exactly the real ones fit |
-| `x = y - 1` with `y = x * x` | `1.618...` or `-0.618...`, and `y` is `x + 1`, whichever is asked first |
-| `x = y + 1` with `y = x + 1`, or three in a ring | nothing fits: they make `2`, or `3` |
-| `x = x * x - y` with `y = y * y - x` | worked out together: `x` is `2` or `0`, and always the same as `y` |
-| `x = x * x + y` with `y = 2 * y - x + x * x + 1` | nothing fits: together they make `1` |
-| two such definitions, with a root of `2` in them or a division | each unknown still fits its definition |
-| random pairs of definitions through one unknown | worked out together and going round through it give the same polynomial |
-| `x = y - t` with `y = x * x`, as `t` moves | `x` moves by `1/(2 * x - 1)` |
-| `x = x + 1` | nothing fits, and unrelated answers do not change |
-| `x = 1/(1/(2 * x))` | nothing fits: `0` would, but for the `1/0` inside |
-| `x = 1/(1/(x * x))` | `1`: cleared it is `x = x * x`, and `0` asks for `1/0` inside |
-| `x = 1/(x - 1) + x/(x - 1)` | `1 + √2` or `1 - √2`; `1` is left out, since the first part is `1/0` there |
-| `x = (2 * x)/x` | not settled: `2` fits, and at `0` it is `0/0`, which rules nothing out |
-| `√10` against `√2 + √3` | greater, exactly |
-| `√2 * √3` against a separate `√6` | same or opposite, until one is settled |
-| `2^3 * 2^4` against `2^7` | same, by `3 + 4` against `7`; nothing is multiplied out |
-| `2^3 * 3^4` against `648` | same: `3` of `2` and `4` of `3` |
-| `2^125743` against `3^79335` | told exactly, by bounds on logarithms |
-| `√2 * √3` with both positive, against `6^(1/2)` | same |
-| `2^√2 * 2^(3 - √2)` against `2^3` | same, though neither power can be worked out by itself |
-| `2^3 / 2^3` | its number is kept as `3 - 3` |
-| four links of a quarter turn, round zero | one turn; labels for directions exist, for square roots and logarithms not |
-| the same with any one link left out | labels exist for all of them |
-| a loop beside zero | no turns; labels exist for all of them |
-| three quarter turns in a ring | nothing fits: a contradiction, not a twist |
-| two separate half turns in a ring | `-1`, `0` or `1`, since half a turn has no short way; if both are the same step, `-1` or `1` |
-| two coupled pairs, once round | a twist; twice round is none, and can be undone through loops that all close |
-| a square of half turns `a`, `b`, back `a`, back `b` | a twist, though which way each half turn goes is not settled |
-| the same square by one pair | no twist |
-| the same square with four unrelated half turns | either |
-| the magic square: nine steps, six loops, two coupled systems | each loop can be given values, and so can any five; all six cannot |
-| all sets of the fifteen such loops | none of five or fewer clash, and exactly ten sets of six do |
-| the star of three systems: ten steps, five loops | all five clash |
-| loops in one coupled system | always have values |
-| random loops of links | agrees with counting quadrants, and with trying every choice of square roots |
-| `2 + 2 = 5 = 3 + 3` as a debt and a spare, linked | all of it settles, and the flow brings both back |
-| `x + 1 = x` as a flow round its loop | all of it circles |
-| 1 to spare and 1 owed on a triangle | `2/3` goes straight and `1/3` the long way |
-| the same sent straight, in one piece | what settles is the same, and `1/3` circles |
-| a lone 1 on a loop that flips, as `x = 1 - x` | settles by halves; whole, it only turns over, and needs a counter |
-| whole amounts, on random links that are plain or flip | with a loop that flips, all goes but odd or even; with none, the whole total stays |
-| a lone 1 on a loop that multiplies by `g` | sending `1/(1 - g)` settles it, and the ledger finds the same for `x = 1 + g * x`; at `g = 1` nothing fits |
-| `3 * 4` when both sides get 1 | `8` more: `7` along the links and `1` in the corner; at `+` there is no corner |
-| `x * x = 2` from `1`, passing the debt round | `3/2`, `17/12`, `577/408`: each round leaves only its corner, and it never clears |
-| `x * x = -1` in fractions | never settles; from `1` it stops at `0` |
-| `2 + 2 = 5 = 3 + 3` with only the `5` free | the gap of 2 stays, wherever the middle is |
-| random flows on random links | split in one way, the two parts perpendicular |
-| `1/0` and `0/0` | nothing fits; nothing is ruled out |
-| `3 - 3` and `5 - 5`, remembering | both have the value `0`, with `3` and with `5` on one zero: different |
-| `(3 - 3) + 5`, remembering | `5`, with `3` on one zero beside it |
-| `0 + 0`, `0 * 0`, `5 - 5` and `5 * 0`, remembering | `2` on one zero, `1` on two zeros, `5` on one zero, and the same with a one |
-| `1/0`, `0/0`, `(5 * 0)/0` and `((1 * 1) * 0)/0`, remembering | `1` over one zero, `1`, `5`, and `1^2` |
-| `5/(7 - 7)`, times `7 - 7` again, remembering | `5` |
-| `0 - 0` and `2·0 - 2·0`, remembering | `0` and `2·0`: zeros that cancel stay, so the identity comes back exactly |
-| `1 * 1`, `2 * 3` and `1 * 1 + 3`, remembering | `1` with two ones, `6` with two, and `3 + 1` with the second's two ones apart |
-| `1 * 1 - 1` and `1 - 1 * 1`, remembering | `0^2` and `0^(1/2)` |
-| `1^3` over `1`, `1^2`, `1^3` and `1^4`, remembering | `1^2`, `1`, `1`, and `1` owing a one |
-| `1/1^2 - 1`, `(1/1^2) * 1^2` and `1/(1/1^2)`, remembering | `0`, `1` and `1^2` |
-| random memories closed by `+` | undone from the result and the right side: one left side, or a few where zeros may have cancelled, as `0 - 0` and `(0 + 0) - 0` are both `0` |
-| random ledgers, remembering | wherever both readings have a value, it is the same |
-| `1/0` with no laws | a new value `ω` with `ω * 0 = 1`; `0 * ω` is not `1`, since order is not assumed; asked again, the same `ω` |
-| `ω * (2 * 0)`, `2 * (ω * 0)` and `(ω * 2) * 0`, with no laws | `1`, `2`, and neither: `1` and `2` stay apart |
-| `0/0` with no laws | could be anything |
-| `1/2` against `2/4`, with no laws | different: each is new, and lowest terms would need a law |
-| `(a + b) - b` and `(b + a) - b`, with no laws | `a`, found because it is there; the other is new |
-| `x - x`, with no laws | not `0`, since `0 + x = x` is a law; it is new, with `(x - x) + x = x` |
-| `x = x + 1`, and `x = y + 1` with `y = x + 1`, with no laws | both fit; `x` is `x + 1 + 1` and not `x + 2` |
-| `x = 1/(1/(2 * x))`, with no laws | a new value, neither `0` nor `2 * x` |
-| `x = -1/x`, with no laws | `x * x` is `-1`, as with new pairs |
-| random books of every kind of line, with no laws | none makes two different whole numbers one |
-| `(x + y)^2`, `(y + x)^2` and `x^2 + 2 * x * y + y^2` after `x = 2 - y`, ordinary | `4` each |
-| `x/x`, `x * (1/x)` and `(1/x) * x`, ordinary | `1` if `x` is not `0`, the same, and `1` whatever `x` is |
-| `x * (1/x)` once `2 * x = 0` is said, ordinary | not `1` any more: `1/x` is new |
-| `x = 2 - y` with `y = 1/0`, ordinary | `(x + y)^2` is still `4` and `(y + x)^2` is new |
-| random books with every number known, ordinary | no answer about ordinary values goes against the numbers |
-| random books of definitions, ordinary | none is said to disagree |
-| `i^2 = -1`, `j^2 = -1`, `i * j = k`, `j * i = -k`, ordinary | the quaternions: `j * k` is `i` and `k^2` is `-1` |
-| random expressions in those, with divisions | agree with quaternions worked out by their four parts |
-| `i * j = k` and `j * i = -k` alone, ordinary | `k` is `0`, since numbers do fit |
-| `p * q - q * p = 1`, ordinary | `p^2 * q` is `q * p^2 + 2 * p` |
-| `1/(1 + a)` where `a^2 = 1` but `a` is not a number, ordinary | new, since `(1 + a) * (1 - a)` is `0` |
-| `e^2 = 0` and `e` differs from `0`, ordinary | `1/(1 + e)` is `1 - e`, and `1/e` is new |
-| `h^2 = 1` and `h` differs from `1` and `-1`, ordinary | `(1 + h) * (1 - h)` is `0`, and `1/(1 + h)` is new |
-| random expressions in either, with divisions | agree with such numbers worked out by their two parts |
-| `1/(x + e)` and `1/(x + i)`, with `i` of the quaternions, ordinary | `(x - e)/x^2`, and `(x - i)/(x^2 + 1)` |
-| one over random mixtures of ordinary unknowns and `e`, `h` or `i` | agrees with the known formulas |
-| `x * y` differs from `y * x`, ordinary | order matters for `x` and `y`, and grouping still holds |
-| exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
+```
+> D x - x D = 1
+no ordinary value fits D, x, so the order of * may matter there
+> D x^3 - x^3 D
+3 x^2
+```
 
-Comparison in `Reals` is exact. Bounds are narrowed until they exclude zero, or fall inside the smallest gap the values allow. Digits
-are for reading only and never decide anything.
+There is the derivative of `x^3` again, by a completely different road. The same relation, up to a constant, sits at the heart of
+quantum mechanics.
 
-## Limits
+And if what you say cannot be true, it tells you:
 
-* **Ordinary arithmetic only**, but for `NoLaws`, `Residues` and what is not ordinary in `Ordinary`.
-* **That `Ordinary` is safe is tested and not proved.** When no ordinary values fit some lines, it takes a smallest set of them that
-  cannot hold together and stops using the laws for the unknowns in it. There can be more than one such set, and which is taken depends on
-  the order of the lines. If it cannot tell which unknowns are to blame, none is ordinary any more.
-* **Where order matters, `Ordinary` may stop early.** Rules for words can go on for ever, and it stops after so much work. What it says still holds,
-  but more is then "not settled". There it divides only by what it can find something to undo, by its rules or from the first eight powers of it, and works out whole powers only. Lines that
-  numbers do fit are never read as being about order, even if both orders are written. Two values that no numbers fit are not taken to
-  commute unless a line says so, not even two dual numbers.
-* **`Ordinary` knows little about powers** that are not whole: `2^(1/2)` squares to `2`, but `2^(1/2) * 3^(1/2)` against `6^(1/2)` is not settled,
-  and `x^a * x^b` is not seen as `x^(a + b)`. It does not order values. Each unknown is shown with all the numbers that fit it, and not which go
-  together. What the lines make can grow too large, and then it is "not settled".
-* **What `Residues` forgets.** From a result and its right side, the value of the left side is always known, but not always what it remembered:
-  * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, as `0/0` is the same as `(1 * 0)/0`. Only values mix up counts, and only such a pair;
-  * zeros that cancel stay, so `(0 + 0) - 0` and `0 - 0` are both `0`;
-  * a sum of different counts that cancels or divides stands as one number with one `1`, and so does what owes when it cancels;
-  * `7/7` is `1`, what cancels above a zero, as in `5/0 - 5/0`, is gone, and an exponent's ones are not kept.
+```
+> i^2 = -1
+> i^2 = 1
+nothing fits, so this was left out: with what was said before, the lines make -1 and 1 one
+```
 
-  Order and grouping change what is remembered, never the value, and `2 * (1^2 - 1)` is not `2 * 1^2 - 2 * 1`. `0` leaves nothing alone: `5 + 0` is `5` with
-  `1` on one zero. Not settled: opened pairs, entries that mention themselves, an exponent that remembers something (but for `0` itself), and a
-  quotient whose memory never ends, such as `1/(1 + 0)`.
-* **`NoLaws` says only what is the same.** It does not order, compare with real numbers or find slopes. Whether a book can ever make two
-  whole numbers one there is tested and not proved, and so the code that would say so has never run. A completion that more than one value
-  already there makes is "not settled", and one found stays found even if a second appears later. A completion with no value is new each
-  time it is asked unless an earlier one is found.
-* **Powers need a positive base** in `Counts`, and the order of powers with exponents that are not fractions is told only
-  when every base leans the same way. `2^√2` against `3` is "not settled".
-* **A sum is one base to a product.** `2^√2 + 2^√2` is not seen as `2 * 2^√2` when asked by `*`. The two levels are not yet
-  combined in one question.
-* **Whole powers are multiplied out only up to `256`** in the other two readings.
-* **At most five independent pairs in one question** (`Algebra.MAX_PAIRS`). Past that the answer is "not settled". A loop counts by
-  its degree: all that can come out differently, multiplied together, may come to `32`.
-* **Unknowns defined through each other** are settled only if what they make says that every one of them is a polynomial in one. Each is
-  tried as that one, but no mixture of them is, so a few that would need one are "not settled", and so are definitions that leave some
-  unknowns free. A Gröbner basis can grow large, and past `20000` steps it is "not settled" too. The basis is not proved, and when the
-  definitions clash, the sum that makes `1` is not given. Places that only fit by dividing by zero are left out of one unknown's loop, as
-  `strip` in `Divided.lean` does, but not yet out of unknowns worked out together, where they leave the answer "not settled".
-* **A loop that runs through an opened pair** is "not settled".
-* **A zero that depends on the choice of sides** cannot be divided by, even for the choices where it is not zero. That is
-  "not settled" too.
-* **Only `CoupledLoops` and `Together` keep the order of `*`.** The other readings take every two pairs to commute, coupled or not.
-* **Links read by one pair say no more than values.** If their directions agree, the nodes could always be given values, so a twist here is
-  only ever the winding round zero. Links and values are not checked against each other.
-* **`Together` needs steps whose square is a fraction**, and works out no probabilities.
-* **`Slopes` is at one place at a time.** It gives values and not formulas, and needs `x` to have a value there. Several
-  entries moving at once need small values beside it. A power's slope by its exponent needs a logarithm. A `0/0` is
-  "not settled" if both parts stay zero for `64` powers, as in `(x - x)/(x - x)`, or if it is inside an opened pair or an entry that mentions
-  itself.
-* **`Around` needs a fraction in `x`** whose numbers rest on the unit's pair alone, so `x^2 - √2` is not counted, nor is anything with
-  a root of `x` in it. A zero is given by a box and never as a value, even if it is a fraction.
-* **No search.** Entries are worked out by one fixed method. Finding a short path between entries is not attempted, and an
-  answer does not yet list the entries it relied on.
+## So what does it know?
 
-## Building
+It would be too much to say that it knows nothing. It was given:
 
-`mvn test`. Java 25.
+* exact arithmetic with whole numbers and fractions;
+* the laws of algebra, such as `a (b + c) = a b + a c`;
+* general methods for working out what a set of equations implies;
+* a habit of doubt: a law is used only where nothing shows that it fails, and when no ordinary numbers fit, it gives up as little as it can.
+
+It was not given a multiplication table for complex numbers or quaternions, a rule for derivatives, or a formula for Taylor series. Those
+are in the relationships themselves. That may be the best reason to play with it: you can see how little you have to say
+before a whole number system appears.
+
+There are limits, and you will meet them:
+
+* Series stop at the seventh power when you divide by something with `e` in it. Past that it says `not settled`.
+* It has no sine, logarithm or other such functions. It works with `+`, `-`, `*`, `/` and powers.
+* Grouping always holds in these systems, so the octonions, where it doesn't, are out of reach.
+* When it can't work something out, it says so. Its answers are checked by many tests, but the method behind them has not been
+  proved correct.
+
+If you need to get work done, use a grown-up computer algebra system. If you want to see where the numbers come from, stay a while.
+
+## Try it
+
+You need [Java 25](https://jdk.java.net/25/) and [Maven](https://maven.apache.org/).
+
+```sh
+git clone https://github.com/sibarum/cott-ledger.git
+cd cott-ledger
+mvn compile
+./calc
+```
+
+In PowerShell or the Windows command prompt, the last line is `.\calc`. Then type any of the lines above, without the `>`. `:clear` starts over, `:undo` takes back
+the last thing you said, and `:help` lists the rest.
+
+Some things to try:
+
+* `x = 1 + 1/x`, and then `x`. You may know the answer.
+* `w = 1/0`, and then `w 0`.
+* `w^2 + w + 1 = 0`, and then `w^3`.
+* `i^2 = -1, j^2 = 1, i j = k, j i = -k`. One sign differs from the quaternions. What is `k^2`?
+
+## Going deeper
+
+The calculator is the front door of a larger experiment: a ledger that keeps expressions exactly as they are written, with several
+ways to read them. One of those readings, for use from Java, *is* made for slopes, but the calculator doesn't use it.
+
+* [The reference](docs/reference.md) covers the full calculator, every reading, what the tests show, and all the limits.
+* [cott-lean](https://github.com/sibarum/cott-lean) holds the ideas being tested, and proofs of some of them.
+
+## License
+
+Code is under the [Apache License 2.0](LICENSE), and text, this page included, is under [CC BY 4.0](LICENSE-docs).
