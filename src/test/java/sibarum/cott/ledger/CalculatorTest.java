@@ -36,15 +36,15 @@ class CalculatorTest {
 
     @Test
     void theOrderOfOperations() {
-        says("-9", "-3^2");
-        says("9", "(-3)^2");
-        says("512", "2^3^2");
-        says("7", "1 + 2 * 3");
-        says("1/2", "2^-1");
-        says("-6", "2 * -3");
+        says("-9*1  ~  -9", "-3^2");
+        says("9*1  ~  9", "(-3)^2");
+        says("512*1^8  ~  512", "2^3^2");
+        says("1 + 6*1  ~  7", "1 + 2 * 3");
+        says("1/2  ~  0.5", "2^-1");
+        says("-6*1  ~  -6", "2 * -3");
         says("-1", "2 -3");
         says("1", "8/4/2");
-        says("3/10", "0.1 + 0.2");
+        says("3/10  ~  0.3", "0.1 + 0.2");
         says("same", "x -y = x - y ?");
     }
 
@@ -69,13 +69,14 @@ class CalculatorTest {
     @Test
     void whatIsNotOrdinary() {
         says("no ordinary value fits w, so the laws are not used there", "w = 1/0");
-        says("1/0 (not an ordinary value)", "w");
+        says("1/0", "w");
         says("1", "w*0");
         says("nothing fits, so this was left out: with what was said before, the lines make 1 and 0 one", "w = 5");
         says("w = 1/0", ":list");
         says("no ordinary value fits q, so the laws are not used there", "q = q + 1");
-        says("not settled: 0/0 could be anything", "0/0");
-        says("25", "(2 + 3)^2");
+        // 0 is one zero, so that many of it go into itself once.
+        says("1", "0/0");
+        says("25*1  ~  25", "(2 + 3)^2");
     }
 
     @Test
@@ -91,14 +92,14 @@ class CalculatorTest {
     @Test
     void moreThanOneNumber() {
         says("", "x^2 = 2");
-        says("1.41421356237 or -1.41421356237, where x^2 = 2", "x");
-        says("1.41421356237", "2^(1/2)");
+        says("2^(1/2)  ~  1.41421356237... or -2^(1/2)  ~  -1.41421356237...", "x");
+        says("2^(1/2)  ~  1.41421356237...", "2^(1/2)");
         says("", "n^3 = 1");
-        says("1 or 2 that are not real, where n^3 = 1", "n");
+        says("1 or (-1 + (-3)^(1/2))/2 or (-1 - (-3)^(1/2))/2", "n");
         says("", "i^2 = -1");
         says("i, where i^2 = -1 (no real number)", "i");
         says("", "k (k - 1)(k^2 - 2) = 0");
-        says("1.41421356237 or 1 or 0 or -1.41421356237, where k^4 = k^3 + 2 k^2 - 2 k", "k");
+        says("2^(1/2)  ~  1.41421356237... or 1 or 0 or -2^(1/2)  ~  -1.41421356237...", "k");
     }
 
     @Test
@@ -147,7 +148,7 @@ class CalculatorTest {
         says("2 i", "z^2");
         says("-1 + i", "i z");
         says("i x - x", "i z x");
-        says("$C()\nz = 1 + i", ":list");
+        says("$C()\n  i + (-i) = 0\n  i (-i) = 1\nz = 1 + i", ":list");
     }
 
     private static final String ORDER = ", so the order of * may matter there";
@@ -299,7 +300,7 @@ class CalculatorTest {
         says("same", "$C(p) ?");
         says("", ":clear");
         says("", "$C(2 u)");
-        says("-1/4", "u^2");
+        says("-1/4  ~  -0.25", "u^2");
     }
 
     @Test
@@ -311,6 +312,49 @@ class CalculatorTest {
         says("", "$C(j), k = 2");
         says("took back $C(j), k = 2", ":undo");
         says("k", "k");
+    }
+
+    @Test
+    void theListShowsWhatMacrosSay() {
+        says("", "$C(p, q)");
+        says("", "$C(2 u), k = 2");
+        says("", "$T(a, b): 2a + b = 7, a != b, $C(a - 5 + c)");
+        String made = "p + q = 0\n  p q = 1";
+        String list = "$C(p, q)\n  " + made + "\n$C(2 u), k = 2\n  (2 u) + (-(2 u)) = 0\n  (2 u) (-(2 u)) = 1\n"
+                + "$T(a, b): 2a + b = 7, a != b, $C(a - 5 + c)";
+        says(list, ":list");
+        // What is given goes in as a whole, and a number does not run into the one before it.
+        says("", "$T(5, 1 - y)");
+        String third = "2(5) + (1 - y) = 7\n  5 != (1 - y)\n  (5 - 5 + c) + (-(5 - 5 + c)) = 0\n  (5 - 5 + c) (-(5 - 5 + c)) = 1";
+        says(list + "\n$T(5, 1 - y)\n  " + third, ":list");
+        // Typed by hand, they say the same.
+        says("", ":clear");
+        for (String line : (made + "\n" + third).split("\n")) {
+            says("", line);
+        }
+        says("", "$T(a, b): 2a + b = 7, a != b, $C(a - 5 + c)");
+        says("yes", "$C(p, q), $T(5, 1 - y) ?");
+        says("4", "y");
+    }
+
+    /** Exactly, keeping zeros and ones, and as a decimal unless that is a plain whole number. */
+    @Test
+    void numbersAreReadBothWays() {
+        says("1/2  ~  0.5\n5", "3/6, 2 + 3");
+        says("5 - 5  ~  0", "5 - 5");
+        says("1/(1 + 0)  ~  1\n1", "1/(1 + 0), (1/(1 + 0))(1 + 0)");
+        // A sign is not a zero, and a zero beside a name is kept.
+        says("-5\n-x\nx + 0", "-5, -x, x + 0");
+        says("1, if x is not 0", "x/x");
+        says("", "x = 5 - 5");
+        says("5 - 5  ~  0\n2 + (5 - 5)  ~  2", "x, x + 2");
+        says("", ":clear");
+        says("", "x^2 = 2, x != 2^(1/2)");
+        // No polynomial says that, but the root itself is left out.
+        says("-2^(1/2)  ~  -1.41421356237...", "x");
+        says("", ":clear");
+        says("", "x^2 = 3x, x != 0");
+        says("3", "x");
     }
 
     @Test
@@ -347,7 +391,7 @@ class CalculatorTest {
 
     @Test
     void aQuestionLeavesNothingBehind() {
-        says("1/0 (not an ordinary value)", "1/0");
+        says("1/0", "1/0");
         says("x", "x");
         says("nothing yet", ":list");
         says("", "x = y = 3");

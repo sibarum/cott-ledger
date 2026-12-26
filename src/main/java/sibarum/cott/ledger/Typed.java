@@ -3,8 +3,10 @@ package sibarum.cott.ledger;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads a typed line and writes it to a ledger, as it is typed. Names become unknowns, and {@code + - * / ^} become entries.
@@ -27,8 +29,14 @@ final class Typed {
         }
     }
 
-    /** The sides between the {@code =} signs, by entry, or both sides of one {@code !=}, and how it was typed. */
-    record Item(List<Integer> sides, boolean differs, String text) {}
+    /**
+     * The sides between the {@code =} signs, by entry, or both sides of one {@code !=}, and how it was typed. If a macro says it, that is with what it was called with in place
+     * of its parameters.
+     */
+    record Item(List<Integer> sides, boolean differs, String text, boolean byMacro) {}
+
+    /** What a parameter is: its entry, and how that was typed. */
+    private record Given(int entry, String text) {}
 
     /** What stands between the commas, and whether the line asks. If it defines a macro there is nothing else in it. */
     record Line(List<Item> items, boolean asks, boolean defines) {}
@@ -56,7 +64,10 @@ final class Typed {
     private final Map<String, Integer> names;
     private final Map<String, Macro> macros;
     /** What the parameters are, inside a macro. */
-    private final Map<String, Integer> given;
+    private final Map<String, Given> given;
+    /** The zeros written for a sign alone, since {@code -x} is written as {@code 0 - x}. */
+    private final Set<Integer> signs;
+    private final boolean byMacro;
     private final String text;
     private final List<Token> tokens;
     /** How many things were read so far, here and in every macro. */
@@ -65,24 +76,29 @@ final class Typed {
     private int depth;
 
     private Typed(String text, List<Token> tokens, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros,
-            Map<String, Integer> given, int[] count) {
+            Map<String, Given> given, Set<Integer> signs, boolean byMacro, int[] count) {
         this.text = text;
         this.tokens = tokens;
         this.ledger = ledger;
         this.names = names;
         this.macros = macros;
         this.given = given;
+        this.signs = signs;
+        this.byMacro = byMacro;
         this.count = count;
     }
 
-    /** Every name not in {@code names} yet is added to it, and so is a macro to {@code macros}. */
-    static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros) {
-        return new Typed(text, tokens(text), ledger, names, macros, Map.of(), new int[1]).line();
+    /**
+     * Every name not in {@code names} yet is added to it, and so is a macro to {@code macros}, and to {@code signs} the zeros that were not
+     * typed but stand for a sign.
+     */
+    static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Set<Integer> signs) {
+        return new Typed(text, tokens(text), ledger, names, macros, Map.of(), signs, false, new int[1]).line();
     }
 
     /** The same place, reading a part of a macro. */
-    private Typed inside(Macro macro, List<Token> part, Map<String, Integer> given) {
-        return new Typed(macro.text(), part, ledger, names, macros, given, count);
+    private Typed inside(Macro macro, List<Token> part, Map<String, Given> given) {
+        return new Typed(macro.text(), part, ledger, names, macros, given, signs, true, count);
     }
 
     private static List<Token> tokens(String text) {
@@ -160,7 +176,7 @@ final class Typed {
             if (kind() == MACRO) {
                 out.addAll(call());
             } else {
-                int from = tokens.get(next).at();
+                int from = next;
                 List<Integer> sides = new ArrayList<>(List.of(sum()));
                 boolean differs = take(DIFFERS);
                 if (differs) {
@@ -173,10 +189,30 @@ final class Typed {
                 if (kind() == DIFFERS || differs && kind() == '=') {
                     throw new Unreadable("a != stands between two things only; use commas to say more");
                 }
-                out.add(new Item(List.copyOf(sides), differs, text.substring(from, tokens.get(next).at()).strip()));
+                out.add(new Item(List.copyOf(sides), differs, written(from), byMacro));
             }
         } while (take(','));
         return out;
+    }
+
+    /** What was typed from this token up to here, with what the parameters are in their place. */
+    private String written(int from) {
+        StringBuilder out = new StringBuilder();
+        for (int k = from; k < next; k++) {
+            Token t = tokens.get(k);
+            int end = t.at() + t.text().length();
+            Given is = t.kind() == NAME ? given.get(t.text()) : null;
+            if (is == null) {
+                out.append(t.text());
+            } else {
+                // Beside a number, another would run into it.
+                boolean beside = k > from && tokens.get(k - 1).kind() == NUMBER && t.at() == tokens.get(k - 1).at() + tokens.get(k - 1).text().length();
+                boolean one = is.text().matches("[\\p{L}][\\p{L}\\p{Nd}_]*") || is.text().matches("[0-9.]+") && !beside;
+                out.append(one ? is.text() : "(" + is.text() + ")");
+            }
+            out.append(text, end, tokens.get(k + 1).at());
+        }
+        return out.toString().strip();
     }
 
     // ---- macros ----
@@ -222,14 +258,14 @@ final class Typed {
         Macro macro = new Macro(text.strip(), List.copyOf(parameters), List.copyOf(tokens.subList(next, tokens.size())));
         // It is tried where it leaves nothing behind. It is not in the list yet, so it cannot call itself.
         Ledger aside = new Ledger();
-        Map<String, Integer> given = new HashMap<>();
+        Map<String, Given> given = new HashMap<>();
         for (Parameter p : parameters) {
             if (p.otherwise() != null) {
-                new Typed(text, p.otherwise(), aside, new HashMap<>(), macros, given, count).whole();
+                new Typed(text, p.otherwise(), aside, new HashMap<>(), macros, given, new HashSet<>(), true, count).whole();
             }
-            given.put(p.name(), aside.unknown());
+            given.put(p.name(), new Given(aside.unknown(), p.name()));
         }
-        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, given, count);
+        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, given, new HashSet<>(), true, count);
         if (body.items().stream().anyMatch(i -> i.sides().size() == 1)) {
             throw new Unreadable("everything in a macro has to have an = or !=");
         }
@@ -256,17 +292,19 @@ final class Typed {
         if (macro == null) {
             throw new Unreadable("there is no " + name + "; :macros lists those there are");
         }
-        List<Integer> arguments = new ArrayList<>();
+        List<Given> arguments = new ArrayList<>();
         if (take('(') && !take(')')) {
             do {
-                arguments.add(sum());
+                int from = next;
+                int entry = sum();
+                arguments.add(new Given(entry, written(from)));
             } while (take(','));
             close();
         }
         if (arguments.size() > macro.parameters().size()) {
             throw new Unreadable(name + " takes no more than " + macro.parameters().size());
         }
-        Map<String, Integer> with = new HashMap<>();
+        Map<String, Given> with = new HashMap<>();
         for (int k = 0; k < macro.parameters().size(); k++) {
             Parameter p = macro.parameters().get(k);
             if (k >= arguments.size() && p.otherwise() == null) {
@@ -278,10 +316,10 @@ final class Typed {
     }
 
     /** One expression and nothing more. */
-    private int whole() {
+    private Given whole() {
         int out = sum();
         end();
-        return out;
+        return new Given(out, written(0));
     }
 
     private void close() {
@@ -330,7 +368,9 @@ final class Typed {
         if (kind() == NUMBER && !tokens.get(next).text().contains(".") && tokens.get(next + 1).kind() != '^') {
             out = ledger.whole(new BigInteger(tokens.get(next++).text()).negate());
         } else {
-            out = ledger.subtract(ledger.whole(0), signed());
+            int sign = ledger.whole(0);
+            signs.add(sign);
+            out = ledger.subtract(sign, signed());
         }
         depth--;
         return out;
@@ -352,8 +392,8 @@ final class Typed {
         switch (t.kind()) {
             case NAME -> {
                 next++;
-                Integer known = given.get(t.text());
-                return known != null ? known : names.computeIfAbsent(t.text(), _ -> ledger.unknown());
+                Given known = given.get(t.text());
+                return known != null ? known.entry() : names.computeIfAbsent(t.text(), _ -> ledger.unknown());
             }
             case NUMBER -> {
                 next++;

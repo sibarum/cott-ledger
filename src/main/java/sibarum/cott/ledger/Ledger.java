@@ -30,10 +30,10 @@ public final class Ledger {
      */
     public record Coupling(int first, int second, int sum) {}
 
-    /** Two entries that were said to be the same. Only {@link Ordinary} and {@link NoLaws} read it. */
+    /** Two entries that were said to be the same. Only {@link Ordinary}, {@link NoLaws} and {@link Readings} read it. */
     public record Equation(int left, int right) {}
 
-    /** Two entries that were said to differ. Only {@link Ordinary} and {@link NoLaws} read it. */
+    /** Two entries that were said to differ. Only {@link Ordinary}, {@link NoLaws} and {@link Readings} read it. */
     public record Difference(int left, int right) {}
 
     private final List<Entry> entries = new ArrayList<>();

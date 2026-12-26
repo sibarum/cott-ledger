@@ -90,6 +90,28 @@ all good entries.
   one `1` there, so `1/1^2 - 1` is `0`. Zeros keep the ones multiplied into them: `5 * 0` has the one of the `5`, and `5 - 5` has none. They have the same
   amounts and are not the same.
 
+* `Readings`: every value in one way or two. The first is exact, the simplest expression in whole numbers. The second says about what
+  decimal it is, and is left out if the first is a plain whole number.
+
+  | written | exact | about |
+  |---|---|---|
+  | `2 + 3` | `5` | |
+  | `3/6` | `1/2` | `0.5` |
+  | `2 * 3` | `6*1` | `6` |
+  | `3 - 3 + 5` | `5 + (3 - 3)` | `5` |
+  | `1/(1 + 0)` | `1/(1 + 0)` | `1` |
+  | `1/0` | `1/0` | no number |
+  | `8^(1/2)` | `2*2^(1/2)` | `2.82842712474...` |
+  | `x` with `x = 1 + 1/x` | `(1 + 5^(1/2))/2` or `(1 - 5^(1/2))/2` | `1.61803398874...` or `-0.618033988749...` |
+
+  The exact one keeps the zeros and ones that `Residues` does, and says so as an expression. Written to a ledger again, it is read the same. A quotient
+  that never ends is left as it is, and times what is under it, it is what is over it. Added to something, it stays beside it, so
+  `1/(1 + 0) - 1/(1 + 0)` is kept as written.
+
+  Ones are not counted where there are roots, or unknowns that lines or loops say something of. Zeros are kept there by keeping what was written.
+  If no square root says what an unknown is, it is given as a zero of its polynomial, `root of x^5 - x - 1`, even where some other expression would do.
+  An answer that divided by an unknown does not say that it may not be 0; `Ordinary` does.
+
 * `NoLaws`: assumes no law at all: not grouping, not order, not that `*` goes through `+`, and not that `0` or `1` leaves anything as it
   was. Whole numbers are added and multiplied by their tables, and every other closing is a value of its own. Two entries are the same only
   if the lines make them so. A completion is the one value already there that completes it, and if there is none it is a new value with
@@ -118,7 +140,7 @@ all good entries.
   What the lines make together is a Gröbner basis (`Basis`). An ordinary value is a number, real or not. The lines are said to disagree
   only if they make two numbers one, or two things that were said to differ, with no law but the tables of numbers.
 
-`Ordinary` and `NoLaws` are the only readings that read `equate`. Only the first two read `differ`.
+`Ordinary`, `NoLaws` and `Readings` are the only readings that read `equate` and `differ`.
 
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
@@ -142,7 +164,8 @@ the rest follow from it. `Mutual.lean` in `cott-lean` says when they can be kept
 
 ## The calculator
 
-`mvn compile`, then `./calc`, or `.\calc` in PowerShell. Names become unknowns, operations become entries, and `Ordinary` answers.
+`mvn compile`, then `./calc`, or `.\calc` in PowerShell. Names become unknowns, operations become entries.
+Numbers are read by `Readings`, exactly and then as a decimal, and the rest by `Ordinary`.
 
 ```
 > (x+y)^2
@@ -160,7 +183,17 @@ same
 no ordinary value fits w, so the laws are not used there
 > w*0
 1
+> 3/6
+1/2  ~  0.5
+> 5 - 5
+5 - 5  ~  0
+> 1 + 2*3
+1 + 6*1  ~  7
 ```
+
+* What comes to a number is read exactly, with the zeros and ones that are left, and then about what decimal it is, unless it is a plain
+  whole number. What is said by names is given in terms of them, and so is anything whose order may matter. Questions with `?` are about
+  the ordinary values, so `5 - 5 = 0 ?` is `same`, and `0/0 = 1 ?` is not settled though `0/0` reads as `1`.
 
 * A line with `=` says that things are the same. It never puts a new value in place of an old one, so `x = 5` and then `x = 6` do not fit,
   and the second is left out. A line without `=` asks, and so does one with `?` at the end.
@@ -170,15 +203,16 @@ no ordinary value fits w, so the laws are not used there
   `x(y + 1)`.
 * `-x^2` is `-(x^2)`, `a^b^c` is `a^(b^c)`, and `0.1` is exactly `1/10`.
 * A comma puts several things on one line. They are said together or, if they do not fit, not at all.
-* A macro is a name for such a line. `$C()` is built in, and is `$C(a = i, b = -a): a + b = 0, a b = 1`. So `$C()` says `i + -i = 0` and
-  `i * -i = 1`, and then `(2 + 3i)(1 - i)` is `5 + i`. `$C(j)` says it of `j`, and `$C(p, q)` of two names.
+* A macro is a name for such a line. `$C()` is built in, and is `$C(a = i, b = -a): a + b = 0, a b = 1`. So `$C()` says `i + (-i) = 0` and
+  `i (-i) = 1`, and then `(2 + 3i)(1 - i)` is `5 + i`. `$C(j)` says it of `j`, and `$C(p, q)` of two names.
 
   `$H(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions. `$D(a = e)` says `a^2 = 0, a != 0`, the dual
   numbers, and `$S(a = h)` says `a^2 = 1, a != 1, a != -1`, the split-complex numbers.
 
   Typing a line like that makes a macro. What it is called with are expressions. A parameter left out is its default, which may mention those
   before it, and any other name in a macro is the same as outside it. A macro may use those made before it, but not itself.
-* `:list`, `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
+* `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are.
+* `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
 * Lines can be given as arguments: `./calc "x = 2 - y" "(x+y)^2"`. In `cmd` use the quotes, since it takes out any `^` that has none.
 
 ## What the tests show

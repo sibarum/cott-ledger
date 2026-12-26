@@ -3,7 +3,9 @@ package sibarum.cott.ledger;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,7 +31,7 @@ public final class Calculator {
             $P(a, b = -a): a + b = 0, a b = 1
                                makes a macro, where b is -a if left out
 
-            :list              what was said so far
+            :list              what was said so far, and what each macro said
             :macros            every macro and what it says
             :undo              takes back the last thing said
             :clear             takes back everything
@@ -50,6 +52,9 @@ public final class Calculator {
         final Map<String, Typed.Macro> macros = new LinkedHashMap<>();
         final Ordinary ordinary = new Ordinary(ledger, this::name);
         final NoLaws noLaws = new NoLaws(ledger, this::name);
+        /** Zeros that stand for a sign. */
+        final Set<Integer> signs = new HashSet<>();
+        final Readings readings = new Readings(ledger, this::name, signs);
 
         String name(int id) {
             return names.entrySet().stream().filter(e -> e.getValue() == id).map(Map.Entry::getKey).findFirst().orElse("#" + id);
@@ -60,7 +65,7 @@ public final class Calculator {
         }
 
         Typed.Line read(String text) {
-            return Typed.read(text, ledger, names, macros);
+            return Typed.read(text, ledger, names, macros, signs);
         }
 
         void say(Typed.Line line) {
@@ -130,7 +135,7 @@ public final class Calculator {
                 return HELP;
             }
             case ":list" -> {
-                return said.isEmpty() ? "nothing yet" : String.join("\n", said);
+                return said.isEmpty() ? "nothing yet" : list();
             }
             case ":macros" -> {
                 return String.join("\n", book().macros.values().stream().map(Typed.Macro::text).toList());
@@ -150,6 +155,17 @@ public final class Calculator {
                 return "no such command; :help lists them";
             }
         }
+    }
+
+    /** Every line as typed, and under it what the macros in it say. */
+    private String list() {
+        Book book = new Book();
+        List<String> out = new ArrayList<>();
+        for (String line : said) {
+            out.add(line);
+            book.read(line).items().stream().filter(Typed.Item::byMacro).forEach(i -> out.add("  " + i.text()));
+        }
+        return String.join("\n", out);
     }
 
     private String say(Book book, Typed.Line typed, String line, Set<String> newBefore, Set<String> orderedBefore) {
@@ -214,11 +230,33 @@ public final class Calculator {
 
     private String read(Book book, Typed.Item item) {
         if (laws) {
-            return book.ordinary.read(item.sides().getFirst()).toString();
+            return read(book, item.sides().getFirst());
         }
         // With no laws, what nothing is said of is only what was typed.
         String shown = book.noLaws.show(item.sides().getFirst());
         return shown.endsWith("has no definition yet") ? item.text() : shown;
+    }
+
+    /**
+     * A number is read exactly and as a decimal ({@link Readings}). What is said by names is read by {@link Ordinary}, unless that would lose a
+     * zero, and so is everything whose order matters.
+     */
+    private static String read(Book book, int x) {
+        Ordinary.Found found = book.ordinary.read(x);
+        String when = found.when().isEmpty() ? "" : ", if " + String.join(" and ", found.when());
+        boolean byNames = found.kind() == Ordinary.Kind.TERMS && book.readings.isPlain(x);
+        if (!byNames && found.kind() != Ordinary.Kind.ORDERED && found.kind() != Ordinary.Kind.NOTHING) {
+            Answer<Readings.Reading> read = book.readings.read(x);
+            if (read.unsettled() == null && !read.nothingFits()
+                    && !(found.kind() == Ordinary.Kind.NUMBERS && book.readings.isNamed(x))) {
+                return book.readings.show(x) + when;
+            }
+        }
+        if (found.kind() == Ordinary.Kind.NUMBERS && found.values().size() == 1 && found.values().getFirst().matches("-?\\d+/\\d+")) {
+            String[] parts = found.values().getFirst().split("/");
+            return Readings.number(new Rational(new BigInteger(parts[0]), new BigInteger(parts[1]))) + when;
+        }
+        return found.toString();
     }
 
     public static void main(String[] args) throws IOException {
