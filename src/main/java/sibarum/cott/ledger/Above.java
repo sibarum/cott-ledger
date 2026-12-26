@@ -22,6 +22,9 @@ import java.util.TreeSet;
  * and looking for such a sum exactly ({@link #cancel}). Only products of two are tried, or of three if there is little to multiply, so what
  * needs more is "not settled".
  *
+ * <p>Of two powers of one base the exponents say which is greater, and between two whole numbers there is no other. Both only add to what is known before that
+ * sum is looked for.
+ *
  * <p>What an entry comes to is left to {@link Ordinary}. Order need not matter for what is compared: {@code u J r v} can be a real number
  * though none of its letters is.
  */

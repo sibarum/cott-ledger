@@ -603,6 +603,10 @@ It would be too much to say that it knows nothing. It was given:
 * exact arithmetic with whole numbers and fractions;
 * the laws of algebra, such as `a (b + c) = a b + a c`;
 * general methods for working out what a set of equations implies;
+* that a square of a real number is never below zero, and what follows from that when things are compared;
+* that powers of the same thing are multiplied by adding their exponents;
+* what a whole number is, and that there is none between one and the next;
+* how to read `D` and `J` as a slope and an area, and how to measure such an area;
 * a habit of doubt: a law is used only where nothing shows that it fails, and when no ordinary numbers fit, it gives up as little as it can.
 
 It was not given a multiplication table for complex numbers or quaternions, a rule for derivatives or integrals, or a formula for
@@ -612,7 +616,9 @@ before a whole number system appears.
 There are limits, and you will meet them:
 
 * Series stop at the seventh power when you divide by something with `e` in it. Past that it says `not settled`.
-* It has no sine, logarithm or other such functions, only what you tell it about them. It works with `+`, `-`, `*`, `/` and powers.
+* It has no sine, logarithm or other such functions, only what you tell it about them. It works with `+`, `-`, `*`, `/`, `%` and powers.
+* It knows no slope of `2^x` or `e^x` as a power. The exponential function above was described by lines.
+* With quaternions as the base, only whole powers are worked out: `(1 + i)^2`, but not `(1 + i)^(1/2)`.
 * It integrates only with functions that you have described. It will not find you a new one.
 * Grouping always holds in these systems, so the octonions, where it doesn't, are out of reach.
 * When it can't work something out, it says so. Its answers are checked by many tests, but the method behind them has not been

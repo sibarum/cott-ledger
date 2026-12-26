@@ -144,7 +144,8 @@ all good entries.
   What the lines make together is a Gröbner basis (`Basis`). An ordinary value is a number, real or not. The lines are said to disagree
   only if they make two numbers one, or two things that were said to differ, with no law but the tables of numbers.
 
-`Ordinary`, `NoLaws` and `Readings` are the only readings that read `equate` and `differ`.
+`Ordinary`, `NoLaws` and `Readings` are the only readings that read `equate` and `differ`. `Above` compares what `bound(a, b, strict)` said is below what, and goes by
+what `Ordinary` makes of the rest. `rest(a, b)` writes a new unknown for what is left of `a`, and says so. Only these two read that.
 
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
 `a * a = s * a - p`. No unit has a name, in the code or in the ledger.
@@ -213,7 +214,7 @@ no ordinary value fits w, so the laws are not used there
   `yes, if x is a real number`. Numbers that do not fit are no longer shown: after `x^2 = 4, x > 0`, `x` is `2`.
 
   A question is answered by taking the opposite and looking for a sum that comes to a number below zero (`Above`). It is made of what was said, products of two of
-  those (of three if there are few), squares, and the numbers that fit an unknown. The sum is found exactly. What needs higher products is "not settled".
+  those (of three if there are few), squares, the numbers that fit an unknown, and what is known of powers and whole numbers. The sum is found exactly. What needs higher products is "not settled".
   What is compared need not be made of ordinary values. After `$Calculus()` and `u x = u, u v = 1`, `u J r v` is a number, and `0 <= u J f^2 v` says
   that the area under `f^2` from `0` to `1` is not below zero. That has to be said of each `f`. That is a way to say something of an
   `f` that is not known. One that is known is measured.
@@ -251,11 +252,12 @@ no ordinary value fits w, so the laws are not used there
   size, so has the power: `2^pi` is about `8.82497782707...`. The other way round, `x` is `3` after `2^x = 8` if it is real. Others that fit also turn, and are
   not listed.
 * `a % b` is what is left of `a` after taking away `b` a whole number of times. It is at least `0` and less than `b`, so `-1 % 3` is `2`. Writing it says that `a` is
-  a real number and `b` one above zero. The number of times has no sign of its own, as it is `(a - a % b)/b`.
+  a real number and `b` one above zero. How many times it was taken away is `(a - a % b)/b`. `%` binds as `*` and `/` do: `x + 7 % 2` is `x + (7 % 2)`.
 
   `a % b = 0` says that `a` is divisible by `b`, and `k % 1 = 0` that `k` is whole. What is made of whole numbers by adding, subtracting and multiplying is whole
   too, and a whole number of turns is `1`. Between two whole numbers there is no other, so `0 < k < 1` is rejected. If there are no more than 13 that can
-  still be meant, they are listed, though some of them may be ruled out by something that was not found.
+  still be meant, they are listed, though some of them may be ruled out by something that was not found: `n (n + 1) % 2` is
+  always `0` for a whole `n`, and is shown as `1 or 0`. With `:nolaws`, `x % 2` is something new each time it is typed.
 * A comma puts several things on one line. They are said together or, if they do not fit, not at all.
 * A macro is a name for such a line. `$C()` is built in, and is `$C(a = i, b = -a): a + b = 0, a b = 1`. So `$C()` says `i + (-i) = 0` and
   `i (-i) = 1`, and then `(2 + 3i)(1 - i)` is `5 + i`. `$C(j)` says it of `j`, and `$C(p, q)` of two names.
@@ -435,6 +437,12 @@ no ordinary value fits w, so the laws are not used there
 | `1/(x + e)` and `1/(x + i)`, with `i` of the quaternions, ordinary | `(x - e)/x^2`, and `(x - i)/(x^2 + 1)` |
 | one over random mixtures of ordinary unknowns and `e`, `h` or `i` | agrees with the known formulas |
 | `x * y` differs from `y * x`, ordinary | order matters for `x` and `y`, and grouping still holds |
+| `2^x * 3^x` against `6^x`, ordinary | same |
+| `(a^b)^c` against `a^(b * c)`, ordinary | not settled, since it is not always so |
+| `((-3)^2)^x` against `(-3)^(2 * x)` and against `9^x`, ordinary | the same, and not settled: `9` has not turned |
+| `2^i * 2^j` against `2^(i + j)`, with quaternions | not settled, since `i` and `j` do not go past each other |
+| random products of powers, with letters in the exponents | no answer goes against numbers put in for the letters (`PowersTest`) |
+| random lines such as `3 * n % 7 = 2`, and what `n % 4` can then be | agree with trying every number (`RestsTest`) |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
 
 Comparison in `Reals` is exact. Bounds are narrowed until they exclude zero, or fall inside the smallest gap the values allow. Digits
@@ -447,14 +455,15 @@ are for reading only and never decide anything.
   cannot hold together and stops using the laws for the unknowns in it. There can be more than one such set, and which is taken depends on
   the order of the lines. If it cannot tell which unknowns are to blame, none is ordinary any more.
 * **Where order matters, `Ordinary` may stop early.** Rules for words can go on for ever, and it stops after so much work. What it says still holds,
-  but more is then "not settled". There it divides only by what it can find something to undo, by its rules or from the first eight powers of it, and works out whole powers only. Lines that
+  but more is then "not settled". There it divides only by what it can find something to undo, by its rules or from the first eight powers of it, and works out only whole powers of it. Lines that
   numbers do fit are never read as being about order, even if both orders are written. Two values that no numbers fit are not taken to
   commute unless a line says so, not even two dual numbers.
-* **`Ordinary` knows little about powers** that are not whole: `2^(1/2)` squares to `2`, but `2^(1/2) * 3^(1/2)` against `6^(1/2)` is not settled,
-  and `x^a * x^b` is not seen as `x^(a + b)`. Each unknown is shown with all the numbers that fit it, and not which go
-  together. What the lines make can grow too large, and then it is "not settled".
-* **`Above` does not settle values.** After `x <= y, y <= x`, `x =? y` is `same`, but `x` is still shown as `x`. Nothing but the calculator reads what is below what, and
-  `:nolaws` keeps only that the two sides of a `<` differ. The root of an unknown is not taken to be the positive one.
+* **Powers are put together only by adding exponents.** `(a^2)^(1/2) =? a` is not settled even after `a > 0`. More than 24 powers in one question are not compared with
+  each other. No slope or integral of a power such as `2^x` is known.
+* **`Ordinary` shows each unknown with all the numbers that fit it**, and not which go together. What the lines make can grow too large, and then it is "not settled".
+* **`Above` settles few values.** After `x <= y, y <= x`, `x =? y` is `same`, but `x` is still shown as `x`. Only what is whole, or has a known power, is shown as the
+  numbers that are left. Nothing but the calculator reads what is below what, and
+  `:nolaws` keeps only that the two sides of a `<` differ. The root of an unknown is taken to be the positive one only if the unknown is known to be above zero.
 * **What `Residues` forgets.** From a result and its right side, the value of the left side is always known, but not always what it remembered:
   * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, as `0/0` is the same as `(1 * 0)/0`. Only values mix up counts, and only such a pair;
   * zeros that cancel stay, so `(0 + 0) - 0` and `0 - 0` are both `0`;

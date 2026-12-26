@@ -30,6 +30,7 @@ public final class Calculator {
             0 < x <= 1         says what is below what, and x <? 1 asks
             2 x y              is 2*x*y, while xy is one name
             x (y + 1)          multiplies, while x(y + 1) calls a function x
+            2^x 2^y            is 2^(x + y); an exponent can be anything
             7 % 2              is what is left over, so x % 2 = 0 says that x
                                is even, and x % 1 = 0 that it is whole
             x = 1, y = 2       says both

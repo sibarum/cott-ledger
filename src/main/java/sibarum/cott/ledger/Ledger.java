@@ -33,7 +33,7 @@ public final class Ledger {
     /** Two entries that were said to be the same. Only {@link Ordinary}, {@link NoLaws} and {@link Readings} read it. */
     public record Equation(int left, int right) {}
 
-    /** Two entries that were said to differ. Only {@link Ordinary}, {@link NoLaws} and {@link Readings} read it. */
+    /** Two entries that were said to differ. Only {@link Ordinary}, {@link Above}, {@link NoLaws} and {@link Readings} read it. */
     public record Difference(int left, int right) {}
 
     /** {@code low} was said to be below {@code high}, or no higher if this is not {@code strict}. Only {@link Above} reads it. */
