@@ -113,11 +113,175 @@ class CalculatorTest {
 
     @Test
     void whatCannotBeRead() {
-        for (String line : new String[] {"5 +", "(2", "2)", "3 $ 4", "1.2.3", "= 3", "x = ", "x ? y", "?", "* 2", "()",
+        for (String line : new String[] {"5 +", "(2", "2)", "3 $ 4", "3 # 4", "x,", ", x", "x, y = 2", "x: 2", "1.2.3", "= 3", "x = ", "x ? y", "?", "* 2", "()",
             "(".repeat(5000), "-".repeat(5000) + "1"}) {
             assertTrue(c.enter(line).startsWith("cannot read that"), line);
         }
         says("nothing yet", ":list");
+    }
+
+    @Test
+    void severalThingsOnALine() {
+        says("", "x = 1, y = 2");
+        says("1\n2\n3", "x, y, x + y");
+        says("same", "x = 1, y = 2 ?");
+        says("different", "x = 1, y = 3 ?");
+        // Both or neither.
+        assertTrue(c.enter("z = 4, x = 2").startsWith("nothing fits"));
+        says("z", "z");
+        says("took back x = 1, y = 2", ":undo");
+        says("x", "x");
+    }
+
+    @Test
+    void complexNumbers() {
+        says("", "$C()");
+        says("i, where i^2 = -1 (no real number)", "i");
+        says("-1", "i^2");
+        says("5 + i", "(2 + 3i)(1 - i)");
+        says("-i", "1/i");
+        says("1/2 - 1/2 i", "1/(1 + i)");
+        says("x^2 + y^2", "(x + i y)(x - i y)");
+        says("", "z = 1 + i");
+        says("1 + i", "z");
+        says("2 i", "z^2");
+        says("-1 + i", "i z");
+        says("i x - x", "i z x");
+        says("$C()\nz = 1 + i", ":list");
+    }
+
+    private static final String ORDER = ", so the order of * matters there";
+
+    @Test
+    void quaternions() {
+        says("no ordinary value fits i, j, k" + ORDER, "$Q()");
+        says("k\n-k\ni\n-i\nj\n-j", "i j, j i, j k, k j, k i, i k");
+        says("-1\n-1\n-1", "k^2, i j k, (i j)^2");
+        says("different", "i j = j i ?");
+        says("same", "2 i = i 2, x i = i x ?");
+        says("1 + i + j + k\n1 + i + j - k", "(1 + i)(1 + j), (1 + j)(1 + i)");
+        says("a^2 + b^2 + c^2 + d^2", "(a + b i + c j + d k)(a - b i - c j - d k)");
+        says("-i", "1/i");
+        says("same", "1/(1 + i + j) = (1 - i - j)/3 ?");
+        says("1\n1", "(1 + i + j)(1/(1 + i + j)), (1/(1 + i + j))(1 + i + j)");
+        says("-1", "i^-2");
+        says("1/2 - 1/2 i", "1/(1 + i)");
+        says("4096", "(1 + i + j + k)^12");
+        says("no ordinary value fits z" + ORDER, "z = 1 + i + 2k");
+        says("-4 + 2 i + 4 k", "z^2");
+        says("", "n = z (1 - i - 2k)");
+        says("6", "n");
+        says("1 + i, if x is not 0", "x/x + i");
+        // Others keep every law, and what divides by zero keeps none.
+        says("4", "(2 + 2)^2/4");
+        says("no ordinary value fits w, so the laws are not used there", "w = 1/0");
+        says("k", "i j");
+    }
+
+    @Test
+    void quaternionsByTheirLinesOnly() {
+        says("no ordinary value fits i, j, k" + ORDER, "i^2 = -1, j^2 = -1, i j = k, j i = -k");
+        says("i", "j k");
+        says("", ":clear");
+        // Said one at a time, the last one shows it.
+        says("", "p^2 = -1");
+        says("", "q^2 = -1");
+        says("", "p q = r");
+        says("no ordinary value fits p, q, r" + ORDER, "q p = -r");
+        says("-1", "r^2");
+    }
+
+    @Test
+    void orderThatNumbersFitStaysOrdinary() {
+        says("", "x y = 6");
+        says("", "y x = z");
+        says("6", "z");
+        says("", "i j = k, j i = -k");
+        says("0", "k");
+    }
+
+    @Test
+    void whatNeverComesBack() {
+        says("no ordinary value fits p, q" + ORDER, "p q - q p = 1");
+        says("different", "p q = q p ?");
+        says("same", "p^2 q = q p^2 + 2 p ?");
+        says("same", "p q^3 = q^3 p + 3 q^2 ?");
+    }
+
+    @Test
+    void someThingsCannotBeUndone() {
+        says("no ordinary value fits a, b" + ORDER, "a^2 = 1, b^2 = 1, a b = -b a");
+        says("0", "(1 + a)(1 - a)");
+        says("1/(1 + a) (not an ordinary value)", "1/(1 + a)");
+        says("same", "1/(1 + 2a) = (2a - 1)/3 ?");
+        // Asking has not changed anything.
+        says("different", "a = 1 ?");
+        says("-1", "(a b)^2");
+    }
+
+    @Test
+    void ifThatDoesNotFitEitherNoLawIsLeft() {
+        says("no ordinary value fits x, so the laws are not used there", "x = x + 1");
+        says("no ordinary value fits y, so the laws are not used there", "2y = 4, 3y = 9");
+        assertTrue(c.enter("i + j = 2, j + i = 3").endsWith("so the laws are not used there"));
+    }
+
+    @Test
+    void aMacroTakesNamesAndExpressions() {
+        says("", "$C(j)");
+        says("-1", "j^2");
+        says("i^2", "i^2");
+        says("", ":clear");
+        says("", "$C(p, q)");
+        says("-p", "q");
+        says("p, where p^2 = -1 (no real number)", "p");
+        says("same", "$C(p) ?");
+        says("", ":clear");
+        says("", "$C(2 u)");
+        says("-1/4", "u^2");
+    }
+
+    @Test
+    void aMacroIsSaidWholeOrNotAtAll() {
+        says("", "i = 5");
+        assertTrue(c.enter("$C()").startsWith("nothing fits"));
+        says("i = 5", ":list");
+        says("5", "i");
+        says("", "$C(j), k = 2");
+        says("took back $C(j), k = 2", ":undo");
+        says("k", "k");
+    }
+
+    @Test
+    void makingAMacro() {
+        says("", "$Sum(s, a, b = a): a + b = s");
+        says("", "$Sum(10, x)");
+        says("5", "x");
+        says("", "$Two(a, b): $Sum(a, b), $Sum(c, b, 1)");
+        says("", "$Two(6, y)");
+        says("3\n4", "y, c");
+        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$Q(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$Sum(s, a, b = a): a + b = s\n$Two(a, b): $Sum(a, b), $Sum(c, b, 1)", ":macros");
+        says("", ":clear");
+        assertTrue(c.enter("$Sum(1, 2)").startsWith("cannot read that: there is no $Sum"));
+    }
+
+    @Test
+    void macrosThatCannotBeRead() {
+        for (String line : new String[] {"$", "$None()", "$C(1, 2, 3)", "$C(", "$C(1", "2 $C()", "$C() + 1", "$C(): a = 1", "$P(a): a",
+            "$P(a): $P(a)", "$P(a, a): a = 1", "$P(2): x = 1", "$P(a):", "$P(a): a = 1 ?", "$P(a = ): a = 1", "$P(a = b c d +): a = 1",
+            "$P(a: a = 1"}) {
+            assertTrue(c.enter(line).startsWith("cannot read that"), line);
+        }
+        says("nothing yet", ":list");
+        says("", "$P(a): a = 1");
+        assertTrue(c.enter("$P()").endsWith("$P needs something for a"));
+        // Each says the one before twice.
+        String before = "$P(a)";
+        for (int k = 0; k < 9; k++) {
+            c.enter("$T" + k + "(a): " + before + ", " + before);
+            before = "$T" + k + "(a)";
+        }
+        assertTrue(c.enter("$T8(x)").startsWith("cannot read that"));
     }
 
     @Test

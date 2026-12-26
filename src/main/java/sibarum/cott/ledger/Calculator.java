@@ -23,12 +23,20 @@ public final class Calculator {
             (x + y)^2          asks what something comes to
             x + y = 2 ?        asks whether two things are the same
             2 x y              is 2*x*y, while xy is one name
+            x = 1, y = 2       says both
+            $C()               says what the macro stands for; $C(j) says it of j
+            $P(a, b = -a): a + b = 0, a b = 1
+                               makes a macro, where b is -a if left out
 
             :list              what was said so far
+            :macros            every macro and what it says
             :undo              takes back the last thing said
             :clear             takes back everything
             :nolaws            uses no laws, only the lines as written; again to go back
             :quit              leaves""";
+
+    static final List<String> BUILT_IN = List.of("$C(a = i, b = -a): a + b = 0, a b = 1",
+            "$Q(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c");
 
     private final List<String> said = new ArrayList<>();
     private boolean laws = true;
@@ -37,6 +45,7 @@ public final class Calculator {
     private static final class Book {
         final Ledger ledger = new Ledger();
         final Map<String, Integer> names = new LinkedHashMap<>();
+        final Map<String, Typed.Macro> macros = new LinkedHashMap<>();
         final Ordinary ordinary = new Ordinary(ledger, this::name);
         final NoLaws noLaws = new NoLaws(ledger, this::name);
 
@@ -44,16 +53,27 @@ public final class Calculator {
             return names.entrySet().stream().filter(e -> e.getValue() == id).map(Map.Entry::getKey).findFirst().orElse("#" + id);
         }
 
+        Book() {
+            BUILT_IN.forEach(this::read);
+        }
+
+        Typed.Line read(String text) {
+            return Typed.read(text, ledger, names, macros);
+        }
+
         void say(Typed.Line line) {
-            for (int k = 1; k < line.sides().size(); k++) {
-                ledger.equate(line.sides().get(k - 1), line.sides().get(k));
+            for (Typed.Item item : line.items()) {
+                for (int k = 1; k < item.sides().size(); k++) {
+                    ledger.equate(item.sides().get(k - 1), item.sides().get(k));
+                }
             }
         }
 
-        Set<String> notOrdinary() {
+        /** The names that are not ordinary, in this way. */
+        Set<String> notOrdinary(Ordinary.Kind kind) {
             Set<String> out = new LinkedHashSet<>();
             names.forEach((name, id) -> {
-                if (ordinary.read(id).kind() == Ordinary.Kind.NEW) {
+                if (ordinary.read(id).kind() == kind) {
                     out.add(name);
                 }
             });
@@ -63,7 +83,7 @@ public final class Calculator {
 
     private Book book() {
         Book book = new Book();
-        said.forEach(s -> book.say(Typed.read(s, book.ledger, book.names)));
+        said.forEach(s -> book.say(book.read(s)));
         return book;
     }
 
@@ -78,12 +98,21 @@ public final class Calculator {
         }
         try {
             Book book = book();
-            Set<String> before = laws ? book.notOrdinary() : Set.of();
-            Typed.Line typed = Typed.read(line, book.ledger, book.names);
-            if (typed.sides().size() == 1) {
-                return laws ? book.ordinary.read(typed.sides().getFirst()).toString() : read(book, typed.sides().getFirst(), line);
+            Set<String> newBefore = laws ? book.notOrdinary(Ordinary.Kind.NEW) : Set.of();
+            Set<String> orderedBefore = laws ? book.notOrdinary(Ordinary.Kind.ORDERED) : Set.of();
+            Typed.Line typed = book.read(line);
+            if (typed.defines()) {
+                said.add(line);
+                return "";
             }
-            return typed.asks() ? ask(book, typed) : say(book, typed, line, before);
+            long alone = typed.items().stream().filter(i -> i.sides().size() == 1).count();
+            if (alone == typed.items().size()) {
+                return String.join("\n", typed.items().stream().map(i -> read(book, i)).toList());
+            }
+            if (alone > 0) {
+                return "cannot read that: some of it has an = and some has not";
+            }
+            return typed.asks() ? ask(book, typed) : say(book, typed, line, newBefore, orderedBefore);
         } catch (Typed.Unreadable e) {
             return "cannot read that: " + e.getMessage();
         }
@@ -96,6 +125,9 @@ public final class Calculator {
             }
             case ":list" -> {
                 return said.isEmpty() ? "nothing yet" : String.join("\n", said);
+            }
+            case ":macros" -> {
+                return String.join("\n", book().macros.values().stream().map(Typed.Macro::text).toList());
             }
             case ":undo" -> {
                 return said.isEmpty() ? "nothing to take back" : "took back " + said.removeLast();
@@ -114,7 +146,7 @@ public final class Calculator {
         }
     }
 
-    private String say(Book book, Typed.Line typed, String line, Set<String> before) {
+    private String say(Book book, Typed.Line typed, String line, Set<String> newBefore, Set<String> orderedBefore) {
         book.say(typed);
         // Lines that make two numbers one do so with or without laws, but laws can find more of them.
         String clash = laws ? book.ordinary.clash() : book.noLaws.clash();
@@ -125,17 +157,32 @@ public final class Calculator {
         if (!laws) {
             return "";
         }
-        Set<String> now = book.notOrdinary();
-        now.removeAll(before);
-        return now.isEmpty() ? "" : "no ordinary value fits " + String.join(", ", now) + ", so the laws are not used there";
+        Set<String> isNew = book.notOrdinary(Ordinary.Kind.NEW);
+        isNew.removeAll(newBefore);
+        Set<String> ordered = book.notOrdinary(Ordinary.Kind.ORDERED);
+        ordered.removeAll(orderedBefore);
+        List<String> out = new ArrayList<>();
+        if (!ordered.isEmpty()) {
+            out.add("no ordinary value fits " + String.join(", ", ordered) + ", so the order of * matters there");
+        }
+        if (!isNew.isEmpty()) {
+            out.add("no ordinary value fits " + String.join(", ", isNew) + ", so the laws are not used there");
+        }
+        return String.join("\n", out);
     }
 
     private String ask(Book book, Typed.Line typed) {
         boolean depends = false;
         Set<String> when = new LinkedHashSet<>();
-        for (int k = 1; k < typed.sides().size(); k++) {
-            int a = typed.sides().get(k - 1);
-            int b = typed.sides().get(k);
+        List<int[]> pairs = new ArrayList<>();
+        for (Typed.Item item : typed.items()) {
+            for (int k = 1; k < item.sides().size(); k++) {
+                pairs.add(new int[] {item.sides().get(k - 1), item.sides().get(k)});
+            }
+        }
+        for (int[] pair : pairs) {
+            int a = pair[0];
+            int b = pair[1];
             Answer<Boolean> same = laws ? book.ordinary.same(a, b) : book.noLaws.same(a, b);
             if (same.nothingFits()) {
                 return "nothing fits";
@@ -156,10 +203,13 @@ public final class Calculator {
                 : "same" + (when.isEmpty() ? "" : ", if " + String.join(" and ", when));
     }
 
-    /** With no laws, what nothing is said of is only what was typed. */
-    private static String read(Book book, int id, String line) {
-        String shown = book.noLaws.show(id);
-        return shown.endsWith("has no definition yet") ? line.replaceAll("\\s*\\?$", "") : shown;
+    private String read(Book book, Typed.Item item) {
+        if (laws) {
+            return book.ordinary.read(item.sides().getFirst()).toString();
+        }
+        // With no laws, what nothing is said of is only what was typed.
+        String shown = book.noLaws.show(item.sides().getFirst());
+        return shown.endsWith("has no definition yet") ? item.text() : shown;
     }
 
     public static void main(String[] args) throws IOException {

@@ -107,6 +107,11 @@ all good entries.
   it back: `1/0` is not, and `1/0 * 0` is `1`. An answer that divided by something that may be zero says so: `x/x` is `1` if `x` is not `0`.
   If a later line makes it `0`, the answer is worked out again without that law.
 
+  Where no ordinary value fits, less is given up first: only that order does not matter, and that a product is zero only if one of its sides is.
+  So after `i^2 = -1`, `j^2 = -1`, `i * j = k` and `j * i = -k`, which no numbers fit, `j * k` is `i` and `1/(1 + i)` is
+  `1/2 - 1/2 * i`. Ordinary values go past these as before, so `x * i` is `i * x`. Only if that does not fit either, as for `x = x + 1`, is nothing
+  left but the lines. What the lines make is then worked out as rules for words (`Words`, `Rules`).
+
   What the lines make together is a Gröbner basis (`Basis`). An ordinary value is a number, real or not. The lines are said to disagree
   only if they make two numbers one with no law but the tables of numbers.
 
@@ -159,7 +164,15 @@ no ordinary value fits w, so the laws are not used there
 * A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
   `x(y + 1)`.
 * `-x^2` is `-(x^2)`, `a^b^c` is `a^(b^c)`, and `0.1` is exactly `1/10`.
-* `:list`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
+* A comma puts several things on one line. They are said together or, if they do not fit, not at all.
+* A macro is a name for such a line. `$C()` is built in, and is `$C(a = i, b = -a): a + b = 0, a b = 1`. So `$C()` says `i + -i = 0` and
+  `i * -i = 1`, and then `(2 + 3i)(1 - i)` is `5 + i`. `$C(j)` says it of `j`, and `$C(p, q)` of two names.
+
+  `$Q(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions.
+
+  Typing a line like that makes a macro. What it is called with are expressions. A parameter left out is its default, which may mention those
+  before it, and any other name in a macro is the same as outside it. A macro may use those made before it, but not itself.
+* `:list`, `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
 * Lines can be given as arguments: `./calc "x = 2 - y" "(x+y)^2"`. In `cmd` use the quotes, since it takes out any `^` that has none.
 
 ## What the tests show
@@ -270,6 +283,11 @@ no ordinary value fits w, so the laws are not used there
 | `x = 2 - y` with `y = 1/0`, ordinary | `(x + y)^2` is still `4` and `(y + x)^2` is new |
 | random books with every number known, ordinary | no answer about ordinary values goes against the numbers |
 | random books of definitions, ordinary | none is said to disagree |
+| `i^2 = -1`, `j^2 = -1`, `i * j = k`, `j * i = -k`, ordinary | the quaternions: `j * k` is `i` and `k^2` is `-1` |
+| random expressions in those, with divisions | agree with quaternions worked out by their four parts |
+| `i * j = k` and `j * i = -k` alone, ordinary | `k` is `0`, since numbers do fit |
+| `p * q - q * p = 1`, ordinary | `p^2 * q` is `q * p^2 + 2 * p` |
+| `1/(1 + a)` where `a^2 = 1` but `a` is not a number, ordinary | new, since `(1 + a) * (1 - a)` is `0` |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |
 
 Comparison in `Reals` is exact. Bounds are narrowed until they exclude zero, or fall inside the smallest gap the values allow. Digits
@@ -281,6 +299,9 @@ are for reading only and never decide anything.
 * **That `Ordinary` is safe is tested and not proved.** When no ordinary values fit some lines, it takes a smallest set of them that
   cannot hold together and stops using the laws for the unknowns in it. There can be more than one such set, and which is taken depends on
   the order of the lines. If it cannot tell which unknowns are to blame, none is ordinary any more.
+* **Where order matters, `Ordinary` may stop early.** Rules for words can go on for ever, and it stops after so much work. What it says still holds,
+  but more is then "not settled". There it divides only by what it can find something to undo, and works out whole powers only. Lines that
+  numbers do fit are never read as being about order, even if both orders are written.
 * **`Ordinary` knows little about powers** that are not whole: `2^(1/2)` squares to `2`, but `2^(1/2) * 3^(1/2)` against `6^(1/2)` is not settled,
   and `x^a * x^b` is not seen as `x^(a + b)`. It does not order values. Each unknown is shown with all the numbers that fit it, and not which go
   together. What the lines make can grow too large, and then it is "not settled".

@@ -333,6 +333,112 @@ class OrdinaryTest {
         assertTrue(told > 5000, "only " + told);
     }
 
+    /** Random expressions in {@code i}, {@code j} and {@code k}, against quaternions worked out by their four parts. */
+    @Test
+    void agreesWithQuaternions() {
+        Random random = new Random(11);
+        int told = 0;
+        int left = 0;
+        for (int round = 0; round < 60; round++) {
+            Ledger book = new Ledger();
+            List<Rational[]> at = new ArrayList<>();
+            for (int k = 0; k < 3; k++) {
+                book.unknown();
+                at.add(new Rational[] {Rational.ZERO, Rational.ZERO, Rational.ZERO, Rational.ZERO});
+                at.get(k)[k + 1] = Rational.ONE;
+            }
+            int minus = book.whole(-1);
+            at.add(quaternion(-1));
+            for (int k = 1; k < 4; k++) {
+                book.whole(k);
+                at.add(quaternion(k));
+            }
+            for (int k = 0; k < 12; k++) {
+                int a = random.nextInt(book.size());
+                int b = random.nextInt(book.size());
+                Rational[] x = at.get(a);
+                Rational[] y = at.get(b);
+                switch (random.nextInt(5)) {
+                    case 0 -> {
+                        book.add(a, b);
+                        at.add(x == null || y == null ? null : plus(x, y, Rational.ONE));
+                    }
+                    case 1 -> {
+                        book.subtract(a, b);
+                        at.add(x == null || y == null ? null : plus(x, y, Rational.of(-1)));
+                    }
+                    case 2 -> {
+                        book.divide(a, b);
+                        at.add(x == null || y == null ? null : over(x, y));
+                    }
+                    default -> {
+                        book.multiply(a, b);
+                        at.add(x == null || y == null ? null : times(x, y));
+                    }
+                }
+            }
+            int size = book.size();
+            book.equate(book.multiply(0, 0), minus);
+            book.equate(book.multiply(1, 1), minus);
+            book.equate(book.multiply(0, 1), 2);
+            book.equate(book.multiply(1, 0), book.multiply(minus, 2));
+            Ordinary read = new Ordinary(book);
+            assertNull(read.clash(), "round " + round);
+            for (int a = 0; a < size; a++) {
+                for (int b = 0; b < a; b++) {
+                    if (at.get(a) != null && at.get(b) != null) {
+                        Answer<Boolean> same = read.same(a, b);
+                        if (same.isSettled()) {
+                            told++;
+                            assertEquals(Set.of(java.util.Arrays.equals(at.get(a), at.get(b))), same.possible(),
+                                    "round " + round + ": #" + a + " = " + read.read(a) + " against #" + b + " = " + read.read(b));
+                        } else {
+                            left++;
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(told > 20 * left, told + " told and " + left + " left");
+    }
+
+    private static Rational[] quaternion(long real) {
+        return new Rational[] {Rational.of(real), Rational.ZERO, Rational.ZERO, Rational.ZERO};
+    }
+
+    private static Rational[] plus(Rational[] x, Rational[] y, Rational times) {
+        Rational[] out = new Rational[4];
+        for (int k = 0; k < 4; k++) {
+            out[k] = x[k].plus(y[k].times(times));
+        }
+        return out;
+    }
+
+    private static Rational[] times(Rational[] x, Rational[] y) {
+        int[][] unit = {{0, 1, 2, 3}, {1, 0, 3, 2}, {2, 3, 0, 1}, {3, 2, 1, 0}};
+        int[][] sign = {{1, 1, 1, 1}, {1, -1, 1, -1}, {1, -1, -1, 1}, {1, 1, -1, -1}};
+        Rational[] out = quaternion(0);
+        for (int a = 0; a < 4; a++) {
+            for (int b = 0; b < 4; b++) {
+                out[unit[a][b]] = out[unit[a][b]].plus(x[a].times(y[b]).times(Rational.of(sign[a][b])));
+            }
+        }
+        return out;
+    }
+
+    /** What {@code y} has to be multiplied by, from the left, to give {@code x}. */
+    private static Rational[] over(Rational[] x, Rational[] y) {
+        Rational size = Rational.ZERO;
+        for (Rational r : y) {
+            size = size.plus(r.times(r));
+        }
+        if (size.isZero()) {
+            return null;
+        }
+        Rational by = Rational.of(-1).over(size);
+        return times(x, new Rational[] {y[0].over(size), y[1].times(by), y[2].times(by), y[3].times(by)});
+    }
+
     private static Rational number(Entry e, int id, List<Rational> at, Map<Integer, Rational> given) {
         return switch (e) {
             case Entry.Whole w -> new Rational(w.value(), java.math.BigInteger.ONE);

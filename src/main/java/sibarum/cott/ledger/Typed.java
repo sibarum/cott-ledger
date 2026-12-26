@@ -2,6 +2,7 @@ package sibarum.cott.ledger;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -10,6 +11,10 @@ import java.util.Map;
  *
  * <p>A space, or nothing at all, between two things multiplies them just as {@code *} does, so {@code 2 x y} is {@code 2*x*y}, while
  * {@code xy} is one name. Products and quotients go from the left, powers from the right, and {@code -x^2} is {@code -(x^2)}.
+ *
+ * <p>Commas put several things on one line. A macro is a name for such a line, as {@code $C(a = i, b = -a): a + b = 0, a b = 1}. What it is
+ * called with are expressions, and one that is left out is its default, which may mention those before it. Any other name in a macro is the
+ * same as outside it.
  */
 final class Typed {
 
@@ -22,33 +27,61 @@ final class Typed {
         }
     }
 
-    /** The sides between the {@code =} signs, by entry, and whether the line asks. */
-    record Line(List<Integer> sides, boolean asks) {}
+    /** The sides between the {@code =} signs, by entry, and how it was typed. */
+    record Item(List<Integer> sides, String text) {}
+
+    /** What stands between the commas, and whether the line asks. If it defines a macro there is nothing else in it. */
+    record Line(List<Item> items, boolean asks, boolean defines) {}
+
+    /** What a parameter is if nothing is given for it, or {@code null} if something has to be. */
+    private record Parameter(String name, List<Token> otherwise) {}
+
+    record Macro(String text, List<Parameter> parameters, List<Token> body) {}
 
     private record Token(char kind, String text, int at) {}
 
     /** Deeper brackets than this are not read. */
     private static final int MAX_DEPTH = 200;
 
+    /** More things than this in one line, with every macro written out, are not read. */
+    private static final int MAX_ITEMS = 1000;
+
+    private static final char MACRO = '$';
     private static final char NAME = 'a';
     private static final char NUMBER = '0';
     private static final char END = '.';
 
     private final Ledger ledger;
     private final Map<String, Integer> names;
+    private final Map<String, Macro> macros;
+    /** What the parameters are, inside a macro. */
+    private final Map<String, Integer> given;
+    private final String text;
     private final List<Token> tokens;
+    /** How many things were read so far, here and in every macro. */
+    private final int[] count;
     private int next;
     private int depth;
 
-    private Typed(String text, Ledger ledger, Map<String, Integer> names) {
+    private Typed(String text, List<Token> tokens, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros,
+            Map<String, Integer> given, int[] count) {
+        this.text = text;
+        this.tokens = tokens;
         this.ledger = ledger;
         this.names = names;
-        this.tokens = tokens(text);
+        this.macros = macros;
+        this.given = given;
+        this.count = count;
     }
 
-    /** Every name not in {@code names} yet is added to it. */
-    static Line read(String text, Ledger ledger, Map<String, Integer> names) {
-        return new Typed(text, ledger, names).line();
+    /** Every name not in {@code names} yet is added to it, and so is a macro to {@code macros}. */
+    static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros) {
+        return new Typed(text, tokens(text), ledger, names, macros, Map.of(), new int[1]).line();
+    }
+
+    /** The same place, reading a part of a macro. */
+    private Typed inside(Macro macro, List<Token> part, Map<String, Integer> given) {
+        return new Typed(macro.text(), part, ledger, names, macros, given, count);
     }
 
     private static List<Token> tokens(String text) {
@@ -73,7 +106,16 @@ final class Typed {
                     throw new Unreadable("'" + number + "' is not a number");
                 }
                 out.add(new Token(NUMBER, number, from));
-            } else if ("+-*/^=()?".indexOf(c) >= 0) {
+            } else if (c == MACRO) {
+                i++;
+                while (i < text.length() && (Character.isLetterOrDigit(text.charAt(i)) || text.charAt(i) == '_')) {
+                    i++;
+                }
+                if (i == from + 1) {
+                    throw new Unreadable("a macro needs a name after the $");
+                }
+                out.add(new Token(MACRO, text.substring(from, i), from));
+            } else if ("+-*/^=()?,:".indexOf(c) >= 0) {
                 out.add(new Token(c, String.valueOf(c), from));
                 i++;
             } else {
@@ -89,16 +131,154 @@ final class Typed {
     }
 
     private Line line() {
-        List<Integer> sides = new ArrayList<>(List.of(sum()));
-        while (take('=')) {
-            sides.add(sum());
+        if (defines()) {
+            define();
+            return new Line(List.of(), false, true);
         }
+        List<Item> items = items();
         boolean asks = take('?');
+        end();
+        return new Line(items, asks, false);
+    }
+
+    private void end() {
         if (kind() != END) {
             throw unexpected();
         }
-        return new Line(List.copyOf(sides), asks);
     }
+
+    private List<Item> items() {
+        List<Item> out = new ArrayList<>();
+        do {
+            if (++count[0] > MAX_ITEMS) {
+                throw new Unreadable("it says more than " + MAX_ITEMS + " things");
+            }
+            if (kind() == MACRO) {
+                out.addAll(call());
+            } else {
+                int from = tokens.get(next).at();
+                List<Integer> sides = new ArrayList<>(List.of(sum()));
+                while (take('=')) {
+                    sides.add(sum());
+                }
+                out.add(new Item(List.copyOf(sides), text.substring(from, tokens.get(next).at()).strip()));
+            }
+        } while (take(','));
+        return out;
+    }
+
+    // ---- macros ----
+
+    /** Whether a {@code :} comes after a macro and its brackets. */
+    private boolean defines() {
+        if (kind() != MACRO) {
+            return false;
+        }
+        int open = 0;
+        for (Token t : tokens.subList(1, tokens.size())) {
+            open += t.kind() == '(' ? 1 : t.kind() == ')' ? -1 : 0;
+            if (open <= 0 && t.kind() != ')') {
+                return t.kind() == ':';
+            }
+        }
+        return false;
+    }
+
+    private void define() {
+        String name = tokens.get(next++).text();
+        if (macros.containsKey(name)) {
+            throw new Unreadable(name + " is already defined");
+        }
+        List<Parameter> parameters = new ArrayList<>();
+        if (take('(') && !take(')')) {
+            do {
+                Token t = tokens.get(next);
+                if (t.kind() != NAME) {
+                    throw unexpected();
+                }
+                next++;
+                if (parameters.stream().anyMatch(p -> p.name().equals(t.text()))) {
+                    throw new Unreadable(name + " has two parameters called " + t.text());
+                }
+                parameters.add(new Parameter(t.text(), take('=') ? otherwise() : null));
+            } while (take(','));
+            close();
+        }
+        if (!take(':')) {
+            throw unexpected();
+        }
+        Macro macro = new Macro(text.strip(), List.copyOf(parameters), List.copyOf(tokens.subList(next, tokens.size())));
+        // It is tried where it leaves nothing behind. It is not in the list yet, so it cannot call itself.
+        Ledger aside = new Ledger();
+        Map<String, Integer> given = new HashMap<>();
+        for (Parameter p : parameters) {
+            if (p.otherwise() != null) {
+                new Typed(text, p.otherwise(), aside, new HashMap<>(), macros, given, count).whole();
+            }
+            given.put(p.name(), aside.unknown());
+        }
+        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, given, count);
+        if (body.items().stream().anyMatch(i -> i.sides().size() == 1)) {
+            throw new Unreadable("everything in a macro has to have an =");
+        }
+        body.end();
+        macros.put(name, macro);
+    }
+
+    /** The tokens up to the next comma or bracket that is not inside others. */
+    private List<Token> otherwise() {
+        int from = next;
+        int open = 0;
+        while (kind() != END && (open > 0 || kind() != ',' && kind() != ')')) {
+            open += kind() == '(' ? 1 : kind() == ')' ? -1 : 0;
+            next++;
+        }
+        List<Token> out = new ArrayList<>(tokens.subList(from, next));
+        out.add(new Token(END, "the end", tokens.get(next).at()));
+        return List.copyOf(out);
+    }
+
+    private List<Item> call() {
+        String name = tokens.get(next++).text();
+        Macro macro = macros.get(name);
+        if (macro == null) {
+            throw new Unreadable("there is no " + name + "; :macros lists those there are");
+        }
+        List<Integer> arguments = new ArrayList<>();
+        if (take('(') && !take(')')) {
+            do {
+                arguments.add(sum());
+            } while (take(','));
+            close();
+        }
+        if (arguments.size() > macro.parameters().size()) {
+            throw new Unreadable(name + " takes no more than " + macro.parameters().size());
+        }
+        Map<String, Integer> with = new HashMap<>();
+        for (int k = 0; k < macro.parameters().size(); k++) {
+            Parameter p = macro.parameters().get(k);
+            if (k >= arguments.size() && p.otherwise() == null) {
+                throw new Unreadable(name + " needs something for " + p.name());
+            }
+            with.put(p.name(), k < arguments.size() ? arguments.get(k) : inside(macro, p.otherwise(), with).whole());
+        }
+        return inside(macro, macro.body(), with).items();
+    }
+
+    /** One expression and nothing more. */
+    private int whole() {
+        int out = sum();
+        end();
+        return out;
+    }
+
+    private void close() {
+        if (!take(')')) {
+            throw kind() == END ? new Unreadable("a ')' is missing") : unexpected();
+        }
+    }
+
+    // ---- expressions ----
 
     private int sum() {
         int out = product();
@@ -160,7 +340,8 @@ final class Typed {
         switch (t.kind()) {
             case NAME -> {
                 next++;
-                return names.computeIfAbsent(t.text(), _ -> ledger.unknown());
+                Integer known = given.get(t.text());
+                return known != null ? known : names.computeIfAbsent(t.text(), _ -> ledger.unknown());
             }
             case NUMBER -> {
                 next++;
@@ -177,9 +358,7 @@ final class Typed {
                 deeper();
                 int out = sum();
                 depth--;
-                if (!take(')')) {
-                    throw kind() == END ? new Unreadable("a ')' is missing") : unexpected();
-                }
+                close();
                 return out;
             }
             default -> throw unexpected();
