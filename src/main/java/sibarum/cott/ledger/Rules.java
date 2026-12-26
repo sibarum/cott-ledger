@@ -2,6 +2,7 @@ package sibarum.cott.ledger;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,15 +38,34 @@ final class Rules {
 
     private final List<Words> from;
     private final List<Words> notZero;
+    /** Of two products the greater is replaced. */
+    private final Comparator<Words.Term> order;
+    private final Integer solving;
     private final List<Rule> rules = new ArrayList<>();
     private boolean clashes;
     private int steps;
 
     Rules(Collection<Words> zero, Collection<Words> notZero) {
+        this(zero, notZero, null);
+    }
+
+    /** {@code solving} is the letter that everything is to be said without, or {@code null}. */
+    private Rules(Collection<Words> zero, Collection<Words> notZero, Integer solving) {
+        this.solving = solving;
+        this.order = solving == null ? Words.ORDER : Comparator.<Words.Term>comparingInt(t -> java.util.Collections.frequency(t.word(), solving))
+                .thenComparing(Words.ORDER);
         this.from = List.copyOf(zero);
         this.notZero = List.copyOf(notZero);
         find();
         clashes |= this.notZero.stream().anyMatch(this::isZero);
+    }
+
+    private boolean hasSolving(Words w) {
+        return w.terms().keySet().stream().anyMatch(t -> t.word().contains(solving));
+    }
+
+    private Words.Term lead(Words w) {
+        return w.terms().keySet().stream().max(order).orElseThrow();
     }
 
     private boolean isZero(Words w) {
@@ -64,7 +84,17 @@ final class Rules {
     Rules with(Words... more) {
         List<Words> all = new ArrayList<>(from);
         all.addAll(List.of(more));
-        return new Rules(all, notZero);
+        return new Rules(all, notZero, solving);
+    }
+
+    /**
+     * {@code w} said without {@code letter}, as far as the rules get. They would put a letter for what it is made of, since that is longer. So they
+     * are made again, with a product that has the letter in it more often greater than any that has it less often, however long. What is then
+     * left is worked out once more by all that was said without the letter, as the others may have stopped early.
+     */
+    Words without(int letter, Words w) {
+        Words out = new Rules(from, notZero, letter).reduce(w);
+        return new Rules(from.stream().filter(z -> !z.letters().contains(letter)).toList(), List.of()).reduce(out);
     }
 
     /** What the rules say of ordinary unknowns alone. */
@@ -77,7 +107,7 @@ final class Rules {
         Words out = Words.ZERO;
         int work = 0;
         while (!rest.isZero()) {
-            Words.Term lead = rest.lead();
+            Words.Term lead = lead(rest);
             Words first = new Words(Map.of(lead, rest.terms().get(lead)));
             rest = rest.minus(first);
             Words by = replaced(lead);
@@ -248,15 +278,21 @@ final class Rules {
 
     private void find() {
         List<Words> todo = new ArrayList<>(from);
+        boolean turn = false;
         try {
             while (!todo.isEmpty() && steps < MAX_STEPS) {
+                // The shortest first, whichever is replaced. Those without the letter to solve for may never end, so every other time it is
+                // the shortest of those with it.
+                turn = !turn;
+                boolean its = turn && solving != null && todo.stream().anyMatch(this::hasSolving);
                 Words next = null;
                 for (Words w : todo) {
-                    if (w.isZero() || next == null || Words.ORDER.compare(w.lead(), next.lead()) < 0) {
+                    if (w.isZero()) {
                         next = w;
-                        if (w.isZero()) {
-                            break;
-                        }
+                        break;
+                    }
+                    if ((!its || hasSolving(w)) && (next == null || Words.ORDER.compare(lead(w), lead(next)) < 0)) {
+                        next = w;
                     }
                 }
                 todo.remove(next);
@@ -269,7 +305,7 @@ final class Rules {
                     clashes = true;
                     return;
                 }
-                Words.Term lead = next.lead();
+                Words.Term lead = lead(next);
                 Words zero = next.scale(Rational.ONE.over(next.terms().get(lead)));
                 Rule rule = new Rule(lead, new Words(Map.of(lead, Rational.ONE)).minus(zero));
                 // A rule whose product the new one also replaces is worked out again.

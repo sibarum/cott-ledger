@@ -202,6 +202,8 @@ no ordinary value fits w, so the laws are not used there
 * A line with `=` says that things are the same. It never puts a new value in place of an old one, so `x = 5` and then `x = 6` do not fit,
   and the second is left out. A line without `=` asks what something comes to.
 * `=?` asks whether two things are the same, as `i h =? h i`. With commas it is asked whether all of it is so. One line cannot both ask and say.
+* A name whose order may matter is given in terms of the names written before it, if the lines settle that: after `$H()`, `k` is `i j`, and `i` is just
+  `i`. This is looked for only when the name alone is asked for, or compared with `=?`, and it stops after so much work. Then the name is all it says.
 * `!=` says that two things differ: after `x != 0`, `x/x` is `1` with no condition. `x !=? 2` asks, and the answer is `yes` or `no`. It stands
   between two things only.
 * A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
@@ -222,8 +224,8 @@ no ordinary value fits w, so the laws are not used there
   type the lines with `J D (x - 1) = x - 1` instead.
 
   For a second direction, say `$I(y, E, K, v)` too, and `D y = y D, E x = x E, x y = y x`. `D` and `E` are then partial slopes. An unknown may be
-  defined by its own integral: after `f = v + J f`, `D f` is `f`. An unknown that is found this way is still shown by its name, so ask with `=?` whether
-  it is some formula. `J K =? K J` is not settled, though both orders agree on `x^2 y v` once `J y = y J, K x = x K` is said.
+  defined by its own integral: after `f = v + J f`, `D f` is `f`. An unknown that the lines settle is solved for:
+  `h = x^2 v + K D^2 h`, `D^4 h = 0` and `K x = x K, K D = D K` give `h` as `2 t v + x^2 v`. `J K =? K J` is not settled, though both orders agree on `x^2 y v` once `J y = y J, K x = x K` is said.
 
   `$C()?` asks whether all that the macro says is so.
 

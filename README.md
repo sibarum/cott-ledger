@@ -340,14 +340,15 @@ no ordinary value fits t, E, K, so the order of * may matter there
 no ordinary value fits h, so the order of * may matter there
 > E h =? D^2 h
 same
-> h =? (x^2 + 2 t) v
-not settled: they can be the same or different
+> h
+h
 > D^4 h = 0
-> h =? (x^2 + 2 t) v
-same
+> h
+2 t v + x^2 v
 ```
 
-Before that last hint it would not say that `h` is `x^2 + 2t`, and it was right not to: what it had been told did not rule out others.
+The answer is `x^2 + 2t`. Before that last hint it could say no more of `h` than its name, and it was right not to: what it had been told did
+not rule out others.
 
 ## So what does it know?
 

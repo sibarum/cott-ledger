@@ -335,6 +335,39 @@ public final class Ordinary {
         }
     }
 
+    /**
+     * The same, but an unknown that came to no more than its own name is worked out again to say what it is in terms of those written before it,
+     * if the lines settle that. It takes longer. Only older ones are used, so that no two are each given by the other.
+     */
+    public Found solve(int x) {
+        Found found = read(x);
+        if (found.kind() != Kind.ORDERED || !(ledger.entry(x) instanceof Entry.Unknown)) {
+            return found;
+        }
+        Mixed m = mixed(x);
+        try {
+            Words out = rules(m.words()).reduce(m.words());
+            Integer letter = letter(out);
+            if (letter == null) {
+                return found;
+            }
+            Words is = rules(out).without(letter, out);
+            if (!is.letters().stream().allMatch(l -> l < letter)) {
+                return found;
+            }
+            Rules.Over over = fraction(is);
+            return over.top().letters().contains(letter) ? found
+                    : new Found(Kind.ORDERED, List.of(text(over).text()), null, conditions(sides(m).values(), over.bottom()));
+        } catch (Algebra.TooLarge e) {
+            return found;
+        }
+    }
+
+    /** The letter that this is and nothing else, or {@code null}. */
+    private static Integer letter(Words w) {
+        return w.letters().size() == 1 && w.equals(Words.letter(w.letters().first())) ? w.letters().first() : null;
+    }
+
     /** Whether an entry rests on one that divides by something whose order matters. */
     private boolean undoes(int id, Set<Integer> seen) {
         return seen.add(id) && (dividing.contains(id) || !(ledger.entry(id) instanceof Entry.Unknown)
@@ -349,7 +382,20 @@ public final class Ordinary {
             if (left.isZero()) {
                 return Answer.of(Set.of(true));
             }
-            return left.isNumber() || all.with(left).clashes() ? Answer.of(Set.of(false)) : Answer.of(EITHER);
+            if (left.isNumber() || all.with(left).clashes()) {
+                return Answer.of(Set.of(false));
+            }
+            // What an unknown is may only be found by solving for it.
+            for (Words side : List.of(a.words(), b.words())) {
+                Integer letter = letter(all.reduce(side));
+                if (letter != null) {
+                    Words solved = all.without(letter, apart);
+                    if (solved.isNumber()) {
+                        return Answer.of(Set.of(solved.isZero()));
+                    }
+                }
+            }
+            return Answer.of(EITHER);
         } catch (Algebra.TooLarge e) {
             return Answer.unsettled(EITHER, e.getMessage());
         }

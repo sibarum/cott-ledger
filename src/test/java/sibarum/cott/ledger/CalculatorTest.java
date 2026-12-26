@@ -424,6 +424,44 @@ class CalculatorTest {
         says("same", "h =? (x^2 + 2 t) v");
     }
 
+    /** What the lines settle of an unknown is shown, and holds in a book that never heard of it. */
+    @Test
+    void anUnknownIsSolvedFor() {
+        solves("h = x^2 v + K D^2 h, D^4 h = 0", "2 t v + x^2 v", "E (%s) =? D^2 (%s)");
+        solves("h = x^4 v + K D^2 h, D^6 h = 0", "12 t^2 v + 12 x^2 t v + x^4 v", "E (%s) =? D^2 (%s)");
+        // A wave, at rest at first.
+        solves("h = x^3 v + K K D^2 h, D^5 h = 0", "3 x t^2 v + x^3 v", "E^2 (%s) =? D^2 (%s)");
+    }
+
+    private void solves(String lines, String solution, String equation) {
+        c.enter(":clear");
+        twoDirections("t");
+        c.enter("K x = x K, K D = D K");
+        c.enter(lines);
+        says(solution, "h");
+        says("same", "h =? " + solution);
+        c.enter(":clear");
+        twoDirections("t");
+        says("same", equation.replace("%s", solution));
+    }
+
+    @Test
+    void anUnknownIsGivenByOlderOnesOnly() {
+        c.enter("$H()");
+        says("i", "i");
+        says("j", "j");
+        says("i j", "k");
+        says("k", "i j");
+        c.enter(":clear");
+        c.enter("$I()");
+        c.enter("f = v + J f");
+        // Only f itself says what f is.
+        says("f", "f");
+        says("v", "v");
+        c.enter("g = x^2 v");
+        says("x^2 v", "g");
+    }
+
     @Test
     void dividingByAMixture() {
         says("no ordinary value fits e" + ORDER, "$D()");

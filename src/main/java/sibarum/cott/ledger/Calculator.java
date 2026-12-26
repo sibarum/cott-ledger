@@ -248,7 +248,7 @@ public final class Calculator {
      * zero, and so is everything whose order matters.
      */
     private static String read(Book book, int x) {
-        Ordinary.Found found = book.ordinary.read(x);
+        Ordinary.Found found = book.ordinary.solve(x);
         String when = found.when().isEmpty() ? "" : ", if " + String.join(" and ", found.when());
         boolean byNames = found.kind() == Ordinary.Kind.TERMS && book.readings.isPlain(x);
         if (!byNames && found.kind() != Ordinary.Kind.ORDERED && found.kind() != Ordinary.Kind.NOTHING) {
