@@ -37,10 +37,16 @@ public final class Calculator {
                                makes a macro, where b is -a if left out
 
             f(x, y): x^2 + y   makes a function, and f(3, 4) is then 13
+            h(g): g(3)         takes a function, as in h(f)
+            F is made from x, r
+                               makes a scope: numbers, x, r, and what they add,
+                               subtract and multiply to
+            x^2 + 3r in F?     asks whether something is in it
 
             :list              what was said so far, and what each macro said
             :macros            every macro and what it says
             :functions         every function
+            :scopes            every scope
             :undo              takes back the last thing said
             :clear             takes back everything
             :nolaws            uses no laws, only the lines as written; again to go back
@@ -59,8 +65,10 @@ public final class Calculator {
         final Ledger ledger = new Ledger();
         final Map<String, Integer> names = new LinkedHashMap<>();
         final Map<String, Typed.Macro> macros = new LinkedHashMap<>();
+        final Map<String, Scopes.Scope> scopes = new LinkedHashMap<>();
         final Ordinary ordinary = new Ordinary(ledger, this::name);
         final Above above = new Above(ledger, ordinary);
+        final Scopes within = new Scopes(ledger, ordinary);
         final NoLaws noLaws = new NoLaws(ledger, this::name);
         /** Zeros that stand for a sign. */
         final Set<Integer> signs = new HashSet<>();
@@ -76,7 +84,7 @@ public final class Calculator {
         }
 
         Typed.Line read(String text) {
-            return Typed.read(text, ledger, names, macros, signs, turns);
+            return Typed.read(text, ledger, names, macros, scopes, signs, turns);
         }
 
         void say(Typed.Line line) {
@@ -131,7 +139,7 @@ public final class Calculator {
                 said.add(line);
                 return "";
             }
-            long alone = typed.items().stream().filter(i -> i.sides().size() == 1).count();
+            long alone = typed.items().stream().filter(i -> i.sides().size() == 1 && !i.asks()).count();
             if (alone == typed.items().size()) {
                 return String.join("\n", typed.items().stream().map(i -> read(book, i)).toList());
             }
@@ -161,6 +169,10 @@ public final class Calculator {
             }
             case ":functions" -> {
                 List<String> all = book().macros.values().stream().filter(Typed.Macro::isFunction).map(Typed.Macro::text).toList();
+                return all.isEmpty() ? "nothing yet" : String.join("\n", all);
+            }
+            case ":scopes" -> {
+                List<String> all = book().scopes.values().stream().map(Scopes.Scope::text).toList();
                 return all.isEmpty() ? "nothing yet" : String.join("\n", all);
             }
             case ":undo" -> {
@@ -221,7 +233,7 @@ public final class Calculator {
 
     private String ask(Book book, Typed.Line typed) {
         // With anything but = in it, it is asked whether all of that is so.
-        boolean plain = typed.items().stream().allMatch(i -> i.signs().stream().allMatch(s -> s == Typed.Sign.SAME));
+        boolean plain = typed.items().stream().allMatch(i -> i.in() == null && i.signs().stream().allMatch(s -> s == Typed.Sign.SAME));
         boolean depends = false;
         boolean unordered = false;
         Set<String> when = new LinkedHashSet<>();
@@ -275,6 +287,22 @@ public final class Calculator {
             if (laws) {
                 when.addAll(book.ordinary.when(a, b));
             }
+        }
+        String open = null;
+        for (Typed.Item item : typed.items()) {
+            if (item.in() != null) {
+                Scopes.Told told = book.within.isIn(item.sides().getFirst(), book.scopes.get(item.in()), laws);
+                if (!told.isIn().possible().contains(true)) {
+                    return "no" + (told.when().isEmpty() ? "" : ", if " + String.join(" and ", told.when()));
+                }
+                if (open == null && !told.isIn().isSettled()) {
+                    open = "not settled: nothing found so far puts " + item.text() + " in " + item.in();
+                }
+                when.addAll(told.when());
+            }
+        }
+        if (open != null) {
+            return open;
         }
         return unordered ? "not settled: it can be so or not" : depends ? "not settled: they can be the same or different"
                 : (plain ? "same" : "yes") + (when.isEmpty() ? "" : ", if " + String.join(" and ", when));

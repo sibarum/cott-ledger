@@ -640,7 +640,7 @@ public final class Ordinary {
     }
 
     /** What is known of one unknown without any other. */
-    private static Optional<Poly> only(List<Poly> zero, int unknown) {
+    static Optional<Poly> only(List<Poly> zero, int unknown) {
         TreeSet<Integer> others = new TreeSet<>();
         zero.forEach(p -> others.addAll(p.variables()));
         others.remove(unknown);
@@ -740,7 +740,7 @@ public final class Ordinary {
     }
 
     /** The zeros that are fractions. Such a zero times the number in front is whole, so each real zero is narrowed to one candidate. */
-    private static List<Rational> fractions(Poly p, int x) {
+    static List<Rational> fractions(Poly p, int x) {
         List<Rational> out = new ArrayList<>();
         Poly whole = p.scale(p.whole());
         BigInteger front = whole.part(x, p.degree(x)).number().num().abs();

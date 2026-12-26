@@ -60,7 +60,9 @@ class FunctionsTest {
         // How it is written says which, and not what was defined.
         cannotRead("a is not a function; to multiply, put a space", "a(b + 1)");
         cannotRead("f is not a function", "f(x) = x^2");
-        cannotRead("a is not a function", "$P(a): a(2) = 1");
+        // Here it says that a has to be one.
+        says("", "$P(a): a(2) = 1");
+        cannotRead("5 is not a function", "$P(5)");
         says("", "f(x): x + 1");
         says("4", "f(3)");
         cannotRead("f is a function and means nothing by itself yet", "f (3)");
@@ -102,5 +104,86 @@ class FunctionsTest {
         says("2 k", "h(i, j)");
         says("-2 k", "h(j, i)");
         says("same", "h(2, 3) =? 0");
+    }
+
+    @Test
+    void givenToOthers() {
+        says("", "s(t): t^2");
+        says("", "g(x, y): x^2 + y");
+        says("", "h(f): f(3)");
+        says("9", "h(s)");
+        says("", "twice(f, x): f(f(x))");
+        says("81", "twice(s, 3)");
+        says("", "f(g1, g2): g1(g2)");
+        says("9", "f(h, s)");
+        says("16", "f(s, 4)");
+        // Its own name is not that of the function outside.
+        says("", "k(g): h(g) + g(1)");
+        says("10", "k(s)");
+        says("", "g0(x): g(x, 1)");
+        says("10", "h(g0)");
+    }
+
+    @Test
+    void whatIsGivenHasToFit() {
+        says("", "s(t): t^2");
+        says("", "g(x, y): x^2 + y");
+        says("", "h(f): f(3)");
+        says("", "k(f): h(f) + 1");
+        says("", "f(g1, g2): g1(g2)");
+        cannotRead("h needs a function of 1 argument for f, and g takes 2", "h(g)");
+        cannotRead("h needs a function of 1 argument for f, and 5 is not a function", "h(5)");
+        cannotRead("h needs a function of 1 argument for f, and s(2) is not a function", "h(s(2))");
+        cannotRead("k needs a function of 1 argument for f, and g takes 2", "k(g)");
+        cannotRead("s needs a value for t, and h is a function", "s(h)");
+        cannotRead("f needs a function of 1 argument for g2, and g takes 2", "f(h, g)");
+        cannotRead("f needs a value for g2, and s is a function", "f(s, s)");
+        says("", "p(f): f(h)");
+        cannotRead("p needs a function(function(function(value))) for f, and s is a function(value)", "p(s)");
+        says("", "first(x, y): x");
+        says("1", "first(1, g)");
+    }
+
+    @Test
+    void usedInOneWayOnly() {
+        says("", "f(g1, g2): g1(g2)");
+        says("", "s(t): t^2");
+        cannotRead("b is called with 1 argument and with 2", "a(b): b(1) + b(1, 2)");
+        cannotRead("b is used both as a function and as a value", "a(b): b(1) + b");
+        cannotRead("b is used both as a function and as a value", "a(b): b + b(1)");
+        cannotRead("b is called with a value and with a function", "a(b): b(1) + b(s)");
+        cannotRead("k is not a parameter", "k(x): f(s, k)");
+        // Either would go on for ever.
+        cannotRead("g would have to take itself", "w(g): g(g)");
+        cannotRead("g would have to take itself", "w(g): f(g, g)");
+    }
+
+    @Test
+    void givenToMacros() {
+        says("", "s(t): t^2");
+        says("", "g(x, y): x^2 + y");
+        says("", "$Q(f, x): f(x) = 7");
+        cannotRead("$Q needs a function of 1 argument for f, and g takes 2", "$Q(g, m)");
+        cannotRead("$Q needs a function of 1 argument for f, and 3 is not a function", "$Q(3, m)");
+        says("", "$Q(s, m)");
+        says("7", "m^2");
+        says("s(t): t^2\ng(x, y): x^2 + y\n$Q(f, x): f(x) = 7\n$Q(s, m)\n  s(m) = 7", ":list");
+        says("", "$W(f = s, x = f(2)): y = x");
+        says("", "$W()");
+        says("4", "y");
+    }
+
+    /** The variable of the function has nothing to do with the one the area is under. */
+    @Test
+    void aLawAboutAnyFunction() {
+        c.enter("$I()");
+        c.enter("r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r");
+        c.enter("u x = u, u v = 1");
+        c.enter("p = 4 u J r v");
+        says("", "$P(f): 0 <= u J f(x)^2 v");
+        says("", "a(t): t^3 / (1 + t^2)");
+        says("", "$P(a)");
+        says("yes", "p >? 3");
+        cannotRead("$P needs a function of 1 argument for f, and D is not a function", "$P(D)");
     }
 }

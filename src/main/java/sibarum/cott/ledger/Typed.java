@@ -20,6 +20,12 @@ import java.util.Set;
  *
  * <p>A function is a name for a value, as {@code f(x, y): x^2 + y}, whatever {@code x} and {@code y} are. It is written out wherever it is
  * called, with all its parameters filled in at once. No name from outside can be in it but that of another function.
+ *
+ * <p>A function can be given to another or to a macro by its name alone, as in {@code h(f)}. That {@code h} needs one is found from how it uses
+ * its parameter ({@link Shape}), and is checked where {@code h} is called.
+ *
+ * <p>A scope is a name for all that can be made from some things ({@link Scopes}), as {@code F is made from x, r}. {@code x^2 in F?} asks
+ * whether something is in it. The words are only read like this there, and are names anywhere else.
  */
 final class Typed {
 
@@ -35,9 +41,9 @@ final class Typed {
     /**
      * The sides, by entry, what stands between each two of them, and how it was typed. A {@code !=} is the only sign in its item. If a macro
      * says it, that is with what it was called with in place of its parameters. It asks if its signs end in {@code ?}, or if there is a
-     * {@code ?} after the macro.
+     * {@code ?} after the macro. If it asks whether its one side is in a scope, that is {@code in}, and otherwise {@code in} is {@code null}.
      */
-    record Item(List<Integer> sides, List<Sign> signs, boolean asks, String text, boolean byMacro) {}
+    record Item(List<Integer> sides, List<Sign> signs, boolean asks, String text, boolean byMacro, String in) {}
 
     /** What is said of two sides. */
     enum Sign {
@@ -56,17 +62,25 @@ final class Typed {
         }
     }
 
-    /** What a parameter is: its entry, and how that was typed. */
-    private record Given(int entry, String text) {}
+    /**
+     * What a parameter is: its entry, or the name of a {@code function}, and how that was typed. While something is being defined its parameters
+     * could be either, and then there is an entry and the shape is open.
+     */
+    private record Given(int entry, String text, String function, Shape shape) {
 
-    /** What stands between the commas. If it defines a macro there is nothing else in it. */
+        static Given value(int entry, String text) {
+            return new Given(entry, text, null, Shape.VALUE);
+        }
+    }
+
+    /** What stands between the commas. If it defines a macro, a function or a scope there is nothing else in it. */
     record Line(List<Item> items, boolean defines) {}
 
     /** What a parameter is if nothing is given for it, or {@code null} if something has to be. */
     private record Parameter(String name, List<Token> otherwise) {}
 
     /** A function is kept as a macro is. Only the name of a macro starts with {@code $}, so the two are never mixed up. */
-    record Macro(String text, List<Parameter> parameters, List<Token> body, boolean isFunction) {}
+    record Macro(String text, List<Parameter> parameters, List<Token> body, boolean isFunction, List<Shape> shapes) {}
 
     private record Token(char kind, String text, int at) {}
 
@@ -89,6 +103,7 @@ final class Typed {
     private final Ledger ledger;
     private final Map<String, Integer> names;
     private final Map<String, Macro> macros;
+    private final Map<String, Scopes.Scope> scopes;
     /** What the parameters are, inside a macro. */
     private final Map<String, Given> given;
     /** The zeros written for a sign alone, since {@code -x} is written as {@code 0 - x}. */
@@ -105,12 +120,13 @@ final class Typed {
     private int depth;
 
     private Typed(String text, List<Token> tokens, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros,
-            Map<String, Given> given, Set<Integer> signs, Turns turns, boolean byMacro, boolean isFunction, int[] count) {
+            Map<String, Scopes.Scope> scopes, Map<String, Given> given, Set<Integer> signs, Turns turns, boolean byMacro, boolean isFunction, int[] count) {
         this.text = text;
         this.tokens = tokens;
         this.ledger = ledger;
         this.names = names;
         this.macros = macros;
+        this.scopes = scopes;
         this.given = given;
         this.signs = signs;
         this.turns = turns;
@@ -120,17 +136,17 @@ final class Typed {
     }
 
     /**
-     * Every name not in {@code names} yet is added to it, and so is a macro to {@code macros}, and to {@code signs} the zeros that were not
-     * typed but stand for a sign.
+     * Every name not in {@code names} yet is added to it, and so is a macro to {@code macros}, a scope to {@code scopes}, and to {@code signs}
+     * the zeros that were not typed but stand for a sign.
      */
-    static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Set<Integer> signs,
-            Turns turns) {
-        return new Typed(text, tokens(text), ledger, names, macros, Map.of(), signs, turns, false, false, new int[1]).line();
+    static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Map<String, Scopes.Scope> scopes,
+            Set<Integer> signs, Turns turns) {
+        return new Typed(text, tokens(text), ledger, names, macros, scopes, Map.of(), signs, turns, false, false, new int[1]).line();
     }
 
     /** The same place, reading a part of a macro. */
     private Typed inside(Macro macro, List<Token> part, Map<String, Given> given) {
-        return new Typed(macro.text(), part, ledger, names, macros, given, signs, turns, true, macro.isFunction(), count);
+        return new Typed(macro.text(), part, ledger, names, macros, scopes, given, signs, turns, true, macro.isFunction(), count);
     }
 
     private static List<Token> tokens(String text) {
@@ -197,6 +213,10 @@ final class Typed {
             define();
             return new Line(List.of(), true);
         }
+        if (isName(0) && isWord(1, "is") && isWord(2, "made") && isWord(3, "from")) {
+            scope();
+            return new Line(List.of(), true);
+        }
         List<Item> items = items();
         end();
         return new Line(items, false);
@@ -217,12 +237,16 @@ final class Typed {
             if (kind() == MACRO) {
                 List<Item> said = call();
                 boolean asks = take('?');
-                said.forEach(i -> out.add(asks ? new Item(i.sides(), i.signs(), true, i.text(), true) : i));
+                said.forEach(i -> out.add(asks ? new Item(i.sides(), i.signs(), true, i.text(), true, null) : i));
             } else {
                 int from = next;
                 List<Integer> sides = new ArrayList<>(List.of(sum()));
                 List<Sign> signs = new ArrayList<>();
                 boolean asks = false;
+                if (asksIn()) {
+                    out.add(new Item(List.copyOf(sides), List.of(), true, written(from), byMacro, in()));
+                    continue;
+                }
                 while (isSign(kind())) {
                     Token t = tokens.get(next++);
                     Sign sign = sign(t);
@@ -242,10 +266,58 @@ final class Typed {
                     signs.add(sign);
                     sides.add(sum());
                 }
-                out.add(new Item(List.copyOf(sides), List.copyOf(signs), asks, written(from), byMacro));
+                out.add(new Item(List.copyOf(sides), List.copyOf(signs), asks, written(from), byMacro, null));
+                if (asksIn()) {
+                    throw new Unreadable("only one thing can be asked to be in a scope; use commas for more");
+                }
             }
         } while (take(','));
         return out;
+    }
+
+    // ---- scopes ----
+
+    private boolean isName(int ahead) {
+        return next + ahead < tokens.size() && tokens.get(next + ahead).kind() == NAME;
+    }
+
+    private boolean isWord(int ahead, String word) {
+        return isName(ahead) && tokens.get(next + ahead).text().equals(word);
+    }
+
+    /** Whether {@code in}, a name and a {@code ?} are next. A name has no other use for a {@code ?} after it. */
+    private boolean asksIn() {
+        return isWord(0, "in") && isName(1) && tokens.get(next + 2).kind() == '?';
+    }
+
+    /** The name of the scope that is asked about. */
+    private String in() {
+        next++;
+        String name = tokens.get(next++).text();
+        take('?');
+        if (!scopes.containsKey(name)) {
+            throw new Unreadable(name + " is not a scope; to make one, write " + name + " is made from and the things, with commas between them");
+        }
+        return name;
+    }
+
+    private void scope() {
+        String name = tokens.get(next).text();
+        if (scopes.containsKey(name) || macros.containsKey(name)) {
+            throw new Unreadable(name + " is already defined");
+        }
+        if (names.containsKey(name)) {
+            throw new Unreadable(name + " is already a value, so it cannot be a scope too");
+        }
+        next += 4;
+        List<Integer> from = new ArrayList<>();
+        // It is in the list first, so that it is not taken for a value in what it is made from.
+        scopes.put(name, new Scopes.Scope(text.strip(), List.of()));
+        do {
+            from.add(sum());
+        } while (take(','));
+        end();
+        scopes.put(name, new Scopes.Scope(text.strip(), List.copyOf(from)));
     }
 
     private static boolean isSign(char kind) {
@@ -303,7 +375,7 @@ final class Typed {
     private void define() {
         boolean function = kind() == NAME;
         String name = tokens.get(next++).text();
-        if (macros.containsKey(name)) {
+        if (macros.containsKey(name) || scopes.containsKey(name)) {
             throw new Unreadable(name + " is already defined");
         }
         if (function && names.containsKey(name)) {
@@ -330,17 +402,21 @@ final class Typed {
         if (function && parameters.isEmpty()) {
             throw new Unreadable("a function needs a parameter, as in " + name + "(x): x^2");
         }
-        Macro macro = new Macro(text.strip(), List.copyOf(parameters), List.copyOf(tokens.subList(next, tokens.size())), function);
+        List<Shape> shapes = new ArrayList<>();
+        Macro macro = new Macro(text.strip(), List.copyOf(parameters), List.copyOf(tokens.subList(next, tokens.size())), function, shapes);
         // It is tried where it leaves nothing behind. It is not in the list yet, so it cannot call itself.
         Ledger aside = new Ledger();
         Map<String, Given> given = new HashMap<>();
         for (Parameter p : parameters) {
+            Shape shape = new Shape.Open();
             if (p.otherwise() != null) {
-                new Typed(text, p.otherwise(), aside, new HashMap<>(), macros, given, new HashSet<>(), new Turns(aside), true, false, count).whole();
+                shape = new Typed(text, p.otherwise(), aside, new HashMap<>(), macros, scopes, given, new HashSet<>(), new Turns(aside), true, false, count)
+                        .whole().shape();
             }
-            given.put(p.name(), new Given(aside.unknown(), p.name()));
+            shapes.add(shape);
+            given.put(p.name(), new Given(aside.unknown(), p.name(), null, shape));
         }
-        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, given, new HashSet<>(), new Turns(aside), true, function, count);
+        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, scopes, given, new HashSet<>(), new Turns(aside), true, function, count);
         if (function) {
             body.sum();
             if (isSign(body.kind())) {
@@ -351,11 +427,11 @@ final class Typed {
             return;
         }
         List<Item> items = body.items();
-        if (items.stream().anyMatch(i -> i.sides().size() == 1)) {
-            throw new Unreadable("everything in a macro has to have an =, != or <");
-        }
         if (items.stream().anyMatch(Item::asks)) {
             throw new Unreadable("a macro says things and cannot ask; put the ? after it where it is used");
+        }
+        if (items.stream().anyMatch(i -> i.sides().size() == 1)) {
+            throw new Unreadable("everything in a macro has to have an =, != or <");
         }
         body.end();
         macros.put(name, macro);
@@ -383,9 +459,7 @@ final class Typed {
         List<Given> arguments = new ArrayList<>();
         if (take('(') && !take(')')) {
             do {
-                int from = next;
-                int entry = sum();
-                arguments.add(new Given(entry, written(from)));
+                arguments.add(argument());
             } while (take(','));
             close();
         }
@@ -398,8 +472,14 @@ final class Typed {
             if (k >= arguments.size() && p.otherwise() == null) {
                 throw new Unreadable(name + " needs something for " + p.name());
             }
-            with.put(p.name(), k < arguments.size() ? arguments.get(k) : inside(macro, p.otherwise(), with).whole());
+            if (k >= arguments.size()) {
+                // It was tried with what those before it could be, so check them first.
+                fits(name, macro, arguments);
+                arguments.add(inside(macro, p.otherwise(), with).whole());
+            }
+            with.put(p.name(), arguments.get(k));
         }
+        fits(name, macro, arguments);
         return inside(macro, macro.body(), with).items();
     }
 
@@ -409,44 +489,119 @@ final class Typed {
         return t.kind() == NAME && tokens.get(next + 1).kind() == '(' && tokens.get(next + 1).at() == t.at() + t.text().length();
     }
 
+    /** Something to call with. A name alone may be that of a function. */
+    private Given argument() {
+        int from = next;
+        Token t = tokens.get(next);
+        char after = t.kind() == NAME ? tokens.get(next + 1).kind() : END;
+        // In a default there is nothing after it.
+        if (t.kind() == NAME && (after == ',' || after == ')' || after == END)) {
+            Given known = given.get(t.text());
+            if (known != null) {
+                next++;
+                return new Given(known.entry(), written(from), known.function(), known.shape());
+            }
+            if (macros.containsKey(t.text())) {
+                next++;
+                return new Given(-1, t.text(), t.text(), new Shape.Function(Shape.copy(macros.get(t.text()).shapes())));
+            }
+        }
+        int entry = sum();
+        return Given.value(entry, written(from));
+    }
+
+    /** Checks that what a macro or a function is called with, as far as there is any, can be used as its parameters are. */
+    private static void fits(String name, Macro macro, List<Given> arguments) {
+        List<Shape> needs = Shape.copy(macro.shapes());
+        for (int k = 0; k < arguments.size(); k++) {
+            Given is = arguments.get(k);
+            Shape need = needs.get(k).found();
+            Shape has = is.shape().found();
+            if (joins(is.text(), need, has)) {
+                continue;
+            }
+            String why = name + " needs ";
+            String place = " for " + macro.parameters().get(k).name() + ", and " + is.text();
+            if (need instanceof Shape.Function f && has instanceof Shape.Function g && f.takes().size() == g.takes().size()) {
+                why += "a " + need.text() + place + " is a " + has.text();
+            } else if (need instanceof Shape.Function f) {
+                why += "a function of " + many(f.takes().size()) + place + (has instanceof Shape.Function g ? " takes " + g.takes().size() : " is not a function");
+            } else {
+                why += "a value" + place + " is a function";
+            }
+            throw new Unreadable(why);
+        }
+    }
+
+    private static boolean joins(String name, Shape a, Shape b) {
+        try {
+            return Shape.join(a, b);
+        } catch (Shape.Endless e) {
+            throw new Unreadable(name + " would have to take itself, and that never ends");
+        }
+    }
+
+    private static String many(int n) {
+        return n == 1 ? "1 argument" : n + " arguments";
+    }
+
+    /** What a parameter gives, while it is not known which function it is. This says that it is one. */
+    private int calledOpen(String name, Given is, List<Given> arguments) {
+        Shape before = is.shape().found();
+        if (!joins(name, before, new Shape.Function(arguments.stream().map(Given::shape).toList()))) {
+            if (!(before instanceof Shape.Function f)) {
+                throw new Unreadable(name + " is used both as a function and as a value");
+            }
+            throw new Unreadable(f.takes().size() == arguments.size() ? name + " is called with a value and with a function in the same place, or with functions that take different things"
+                    : name + " is called with " + many(f.takes().size()) + " and with " + arguments.size());
+        }
+        return ledger.unknown();
+    }
+
     /** What a function comes to, written out. Its name was just read, and a bracket is next. */
     private int called(String name) {
-        Macro function = macros.get(name);
-        if (function == null && isFunction && !given.containsKey(name)) {
-            throw new Unreadable(name + " is not a function yet; a function can only use those defined before it, and not itself");
+        Given is = given.get(name);
+        Macro function = macros.get(is == null ? name : is.function());
+        if (function == null && is == null) {
+            throw new Unreadable(isFunction ? name + " is not a function yet; a function can only use those defined before it, and not itself"
+                    : name + " is not a function; to multiply, put a space before the bracket, and to make a function, write " + name + "(x): and what it is");
         }
-        if (function == null || given.containsKey(name)) {
-            throw new Unreadable(name + " is not a function; to multiply, put a space before the bracket, and to make a function, write " + name + "(x): and what it is");
-        }
-        int needs = function.parameters().size();
         take('(');
         if (++count[0] > MAX_ITEMS) {
             throw new Unreadable("it calls functions more than " + MAX_ITEMS + " times");
         }
         deeper();
-        List<Integer> arguments = new ArrayList<>();
+        List<Given> arguments = new ArrayList<>();
         if (kind() != ')') {
             do {
-                arguments.add(sum());
+                arguments.add(argument());
             } while (take(','));
         }
         close();
         depth--;
+        if (function == null) {
+            return calledOpen(name, is, arguments);
+        }
+        int needs = function.parameters().size();
         if (arguments.size() != needs) {
             throw new Unreadable(name + " takes " + needs + " and was given " + arguments.size());
         }
+        fits(name, function, arguments);
         Map<String, Given> with = new HashMap<>();
         for (int k = 0; k < needs; k++) {
-            with.put(function.parameters().get(k).name(), new Given(arguments.get(k), function.parameters().get(k).name()));
+            with.put(function.parameters().get(k).name(), arguments.get(k));
         }
-        return inside(function, function.body(), with).whole().entry();
+        Typed body = inside(function, function.body(), with);
+        int out = body.sum();
+        body.end();
+        return out;
     }
 
-    /** One expression and nothing more. */
+    /** One thing to call with and nothing more. */
     private Given whole() {
-        int out = sum();
+        Given out = argument();
         end();
-        return new Given(out, written(0));
+        return out;
     }
 
     private void close() {
@@ -477,6 +632,8 @@ final class Typed {
                 out = ledger.multiply(out, signed());
             } else if (take('/')) {
                 out = ledger.divide(out, signed());
+            } else if (asksIn()) {
+                return out;
             } else if (kind() == NAME || kind() == NUMBER || kind() == '(') {
                 out = ledger.multiply(out, power());
             } else {
@@ -525,11 +682,18 @@ final class Typed {
                 }
                 Given known = given.get(t.text());
                 if (known != null) {
+                    if (!Shape.join(known.shape(), Shape.VALUE)) {
+                        throw new Unreadable(t.text() + " is used both as a function and as a value");
+                    }
                     return known.entry();
                 }
                 if (macros.containsKey(t.text())) {
                     throw new Unreadable(t.text() + " is a function and means nothing by itself yet; give it something, as in " + t.text() + "("
-                            + String.join(", ", macros.get(t.text()).parameters().stream().map(Parameter::name).toList()) + "), with no space");
+                            + String.join(", ", macros.get(t.text()).parameters().stream().map(Parameter::name).toList())
+                            + "), with no space, or give it to something that takes a function");
+                }
+                if (scopes.containsKey(t.text())) {
+                    throw new Unreadable(t.text() + " is a scope and not a value; to ask whether something is in it, write x in " + t.text() + "?");
                 }
                 if (isFunction) {
                     throw new Unreadable(t.text() + " is not a parameter, and a function can only use its parameters and functions defined before it");
@@ -579,7 +743,7 @@ final class Typed {
     private Unreadable unexpected() {
         Token t = tokens.get(next);
         if (t.kind() == '?') {
-            return new Unreadable("to ask, write =?, !=? or <? between two things, or ? right after a macro");
+            return new Unreadable("to ask, write =?, !=? or <? between two things, or ? right after a macro or a scope, as in x in F?");
         }
         return new Unreadable(t.kind() == END ? "something is missing at the end"
                 : "'" + t.text() + "' is not expected at place " + (t.at() + 1));

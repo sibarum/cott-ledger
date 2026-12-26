@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
 
 /**
  * What sums of words that are all zero make together, as rules that replace the first product in each by the rest. It is {@link Basis} where
@@ -95,6 +96,13 @@ final class Rules {
     Words without(int letter, Words w) {
         Words out = new Rules(from, notZero, letter).reduce(w);
         return new Rules(from.stream().filter(z -> !z.letters().contains(letter)).toList(), List.of()).reduce(out);
+    }
+
+    /** Every letter in what was said. */
+    TreeSet<Integer> letters() {
+        TreeSet<Integer> out = new TreeSet<>();
+        from.forEach(w -> out.addAll(w.letters()));
+        return out;
     }
 
     /** What the rules say of ordinary unknowns alone. */

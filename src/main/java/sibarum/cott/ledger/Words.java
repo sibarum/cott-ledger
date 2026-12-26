@@ -123,6 +123,25 @@ record Words(Map<Words.Term, Rational> terms) {
         return terms.keySet().stream().max(ORDER).orElseThrow();
     }
 
+    /** What is left with as much of {@code rows} taken away as goes into it. Each is under its greatest term. */
+    Words reduced(Map<Term, Words> rows) {
+        Words out = ZERO;
+        Words rest = this;
+        while (!rest.isZero()) {
+            Term lead = rest.lead();
+            Rational c = rest.terms().get(lead);
+            Words row = rows.get(lead);
+            if (row == null) {
+                Words first = new Words(Map.of(lead, c));
+                out = out.plus(first);
+                rest = rest.minus(first);
+            } else {
+                rest = rest.minus(row.scale(c.over(row.terms().get(lead))));
+            }
+        }
+        return out;
+    }
+
     private static void add(Map<Term, Rational> to, Term t, Rational c) {
         Rational sum = to.getOrDefault(t, Rational.ZERO).plus(c);
         if (sum.isZero()) {

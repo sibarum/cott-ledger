@@ -248,7 +248,7 @@ class CalculatorTest {
         says("same", "$P(x, 2)?");
         says("different", "$P(x, 2)?, $P(x, 3)?");
         says("same", "$P(x, 2)?, x =? 2");
-        assertTrue(c.enter("x = 2?").endsWith("to ask, write =?, !=? or <? between two things, or ? right after a macro"));
+        assertTrue(c.enter("x = 2?").endsWith("to ask, write =?, !=? or <? between two things, or ? right after a macro or a scope, as in x in F?"));
         for (String line : new String[] {"x =? 2, y = 3", "$P(y, 2), x =? 2", "x = 2 =? 2", "x =? 2 = 2", "x =? 2 != 3", "x !=? 2 !=? 3", "x =?",
             "=? 2", "x ?= 2", "x = ? 2", "$R(a): a =? 1", "$R(a): $P(a, 1)?", "$R(a): a !=? 1"}) {
             assertTrue(c.enter(line).startsWith("cannot read that"), line);

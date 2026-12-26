@@ -254,8 +254,27 @@ no ordinary value fits w, so the laws are not used there
 * A function is a name for a value, as a macro is one for a line. `f(x, y): x^2 + y` makes one, for every `x` and `y`, and `f(3, 4)` is `13`. All parameters are
   filled in at once, so `f(y, x)` is `y^2 + x`. It is written out where it is called, and the laws know nothing of it. After `$I()`, `D f(x) v` is
   the slope of it. A function can use only its parameters and functions defined before it, so not itself, nor any name from outside. `f` alone, as in `f + 5`, means nothing
-  yet. A name that is already a value cannot become a function. `f(x) = x^2` with an `=` makes no function, and cannot be read unless `f` is
+  yet, except as an argument. A name that is already a value cannot become a function. `f(x) = x^2` with an `=` makes no function, and cannot be read unless `f` is
   one already. `:functions` lists them.
+
+  A function can be an argument of another or of a macro, as in `twice(f, x): f(f(x))` and then `twice(square, 3)`. Whether a parameter is a function or a value, and what it takes, is found
+  from how it is used (`Shape`), also through others: after `h(f): f(3)`, `k(f): h(f)` needs a function of one argument too. It is checked where it is called, before
+  anything is filled in. A parameter that is not used can be anything. One parameter cannot be used in two ways, and nothing can be given to itself, as in
+  `w(g): g(g)`, since that never ends. What a function gives is always a value. Nothing checks what a function comes to: a macro that is only true of real ones can be said of any.
+* A scope is a name for all that can be made from some things: `F is made from x, r` is numbers, `x`, `r`, and what comes of adding, subtracting and
+  multiplying those. What it is made from are expressions. Dividing by a number is fine, and dividing by anything else is not, so `1/x` is in it only if it
+  is one of those things or can be made from them. Numbers are whole numbers and fractions, so `2^(1/2)` is not in it by itself.
+
+  `x^2 + 3r in F?` asks whether something is in it (`Scopes`). It is if it is written so, if it was said to be the same as something that is, or if it comes to such
+  a sum by the laws. The answer may have a condition, as `x/x in F?` is `yes, if x is not 0`. Products
+  of up to six of the things are tried, or 200 products in all, and beyond that only whether every name in it is in the scope.
+
+  It is `no` if nothing fits once it is taken to be in the scope. What is in it goes past whatever goes past all that the scope is made from. So after `$I()`, `D` is
+  not in what is made from `x`, since `D x` is not `x D`. And if all products come to sums of a few, as those of `i` do to `s + t i`, it has to be one of those sums, with
+  fractions for `s` and `t`. If neither shows anything it is "not settled", as for a `y` that nothing is said of. Without the laws it is never `no`.
+
+  `F` is not a value, and a name that is already one cannot become a scope. `is`, `made`, `from` and `in` are names anywhere else. A scope says nothing
+  about what is in it, and no law uses one yet. `:scopes` lists them.
 * `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are.
 * `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
 * Lines can be given as arguments: `./calc "x = 2 - y" "(x+y)^2"`. In `cmd` use the quotes, since it takes out any `^` that has none.

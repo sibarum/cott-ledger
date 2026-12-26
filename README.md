@@ -257,6 +257,19 @@ There is no space before the bracket. With one, as in `a (b + 1)`, it is multipl
 The `x` and `y` in it are its own, and have nothing to do with any other `x` and `y`. The second function says how much the order of two things
 matters. For numbers it is always `0`.
 
+A function can be given to another one, by its name:
+
+```
+> twice(f, x): f(f(x))
+> square(t): t^2
+> twice(square, 3)
+81
+> twice(5, 3)
+cannot read that: twice needs a function of 1 argument for f, and 5 is not a function
+```
+
+You never say that `f` is a function. That it is used as one is enough.
+
 ## Make up your own
 
 None of these systems is special to the calculator, so yours will do as well as the famous ones. Take two things that square to `1`, and let
@@ -374,13 +387,15 @@ no ordinary value fits r, so the order of * may matter there
 no ordinary value fits u, so the order of * may matter there
 > p = 4 u J r v
 no ordinary value fits p, so the order of * may matter there
-> $P(f): 0 <= u J f^2 v
+> $P(f): 0 <= u J f(x)^2 v
 > p >? 3
 not settled: it can be so or not
-> $P(x^3 r)
+> a(t): t^3 / (1 + t^2)
+> $P(a)
 > p >? 3
 yes
-> $P(x^4 r)
+> b(t): t^4 / (1 + t^2)
+> $P(b)
 > p <? 3.2
 yes
 > p = 3
@@ -388,6 +403,40 @@ nothing fits, so this was left out: with what was said before, no real numbers f
 ```
 
 It never gets to pi itself. Each square you name gives a bound, and better squares give closer ones.
+
+## What can be made from what
+
+A scope is a name for everything that can be made from a few things by adding, subtracting and multiplying. Numbers are always in it:
+
+```
+> F is made from x
+> 3x^2 + 1/2 in F?
+yes
+> y in F?
+not settled: nothing found so far puts y in F
+> y = x + 1
+> y in F?
+yes
+> 1/x in F?
+not settled: nothing found so far puts 1/x in F
+```
+
+Nothing puts `y` in `F` at first, but a later line does. So "not settled" is not `no`. That is only for what no line could put there:
+
+```
+> $H()
+no ordinary value fits i, j, k, so the order of * may matter there
+> Complexes is made from i
+> Quaternions is made from i, j, k
+> i in Quaternions?
+yes
+> j in Complexes?
+no
+> j^2 in Complexes?
+yes
+```
+
+It goes by what a thing comes to, and not by how it is written. `j^2` is `-1`, and that is a number.
 
 ## More than one direction
 

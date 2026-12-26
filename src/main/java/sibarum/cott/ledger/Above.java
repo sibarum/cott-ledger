@@ -313,12 +313,12 @@ final class Above {
             Words left = without(w, reals);
             Map<Words.Term, Words> rows = new HashMap<>();
             for (Words side : sides) {
-                Words row = reduced(without(side, reals), rows);
+                Words row = without(side, reals).reduced(rows);
                 if (!row.isZero()) {
                     rows.put(row.lead(), row);
                 }
             }
-            return reduced(left, rows).isZero();
+            return left.reduced(rows).isZero();
         }
 
         private static Words without(Words w, Set<Integer> reals) {
@@ -327,23 +327,6 @@ final class Above {
             return new Words(out);
         }
 
-        private static Words reduced(Words w, Map<Words.Term, Words> rows) {
-            Words out = Words.ZERO;
-            Words rest = w;
-            while (!rest.isZero()) {
-                Words.Term lead = rest.lead();
-                Rational c = rest.terms().get(lead);
-                Words row = rows.get(lead);
-                if (row == null) {
-                    Words first = new Words(Map.of(lead, c));
-                    out = out.plus(first);
-                    rest = rest.minus(first);
-                } else {
-                    rest = rest.minus(row.scale(c.over(row.terms().get(lead))));
-                }
-            }
-            return out;
-        }
 
         // ---- whether they can all be so ----
 
