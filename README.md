@@ -175,7 +175,7 @@ Numbers are read by `Readings`, exactly and then as a decimal, and the rest by `
 4
 > x^2 + 2 x y + y^2
 4
-> x + y = 2 ?
+> x + y =? 2
 same
 > x
 2 - y
@@ -192,12 +192,13 @@ no ordinary value fits w, so the laws are not used there
 ```
 
 * What comes to a number is read exactly, with the zeros and ones that are left, and then about what decimal it is, unless it is a plain
-  whole number. What is said by names is given in terms of them, and so is anything whose order may matter. Questions with `?` are about
-  the ordinary values, so `5 - 5 = 0 ?` is `same`, and `0/0 = 1 ?` is not settled though `0/0` reads as `1`.
+  whole number. What is said by names is given in terms of them, and so is anything whose order may matter. Questions with `=?` are about
+  the ordinary values, so `5 - 5 =? 0` is `same`, and `0/0 =? 1` is not settled though `0/0` reads as `1`.
 
 * A line with `=` says that things are the same. It never puts a new value in place of an old one, so `x = 5` and then `x = 6` do not fit,
-  and the second is left out. A line without `=` asks, and so does one with `?` at the end.
-* `!=` says that two things differ: after `x != 0`, `x/x` is `1` with no condition. `x != 2 ?` asks, and the answer is `yes` or `no`. It stands
+  and the second is left out. A line without `=` asks what something comes to.
+* `=?` asks whether two things are the same, as `i h =? h i`. With commas it is asked whether all of it is so. One line cannot both ask and say.
+* `!=` says that two things differ: after `x != 0`, `x/x` is `1` with no condition. `x !=? 2` asks, and the answer is `yes` or `no`. It stands
   between two things only.
 * A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
   `x(y + 1)`.
@@ -208,6 +209,8 @@ no ordinary value fits w, so the laws are not used there
 
   `$H(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions. `$D(a = e)` says `a^2 = 0, a != 0`, the dual
   numbers, and `$S(a = h)` says `a^2 = 1, a != 1, a != -1`, the split-complex numbers.
+
+  `$C()?` asks whether all that the macro says is so.
 
   Typing a line like that makes a macro. What it is called with are expressions. A parameter left out is its default, which may mention those
   before it, and any other name in a macro is the same as outside it. A macro may use those made before it, but not itself.

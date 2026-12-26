@@ -19,19 +19,19 @@ class CalculatorTest {
         says("", "x = 2 - y");
         says("4", "(x+y)^2");
         says("4", "x^2 + 2 x y + y^2");
-        says("same", "x + y = 2 ?");
+        says("same", "x + y =? 2");
         says("", "y = 5");
         says("-3", "x");
     }
 
     @Test
     void aSpaceMultipliesAndAnUnbrokenNameDoesNot() {
-        says("same", "2 x y = 2*x*y ?");
-        says("same", "2x(y + 1) = 2*x*(y + 1) ?");
-        says("not settled: they can be the same or different", "2 xy = 2 x y ?");
-        says("same", "x2 = x2 ?");
-        says("same", "1/2 x = x/2 ?");
-        says("same", "a/b c = (a/b)*c ?");
+        says("same", "2 x y =? 2*x*y");
+        says("same", "2x(y + 1) =? 2*x*(y + 1)");
+        says("not settled: they can be the same or different", "2 xy =? 2 x y");
+        says("same", "x2 =? x2");
+        says("same", "1/2 x =? x/2");
+        says("same", "a/b c =? (a/b)*c");
     }
 
     @Test
@@ -45,7 +45,7 @@ class CalculatorTest {
         says("-1", "2 -3");
         says("1", "8/4/2");
         says("3/10  ~  0.3", "0.1 + 0.2");
-        says("same", "x -y = x - y ?");
+        says("same", "x -y =? x - y");
     }
 
     @Test
@@ -63,7 +63,7 @@ class CalculatorTest {
         says("", "x + y = z");
         says("1, if x is not 0", "x/x");
         says("1", "(1/x) x");
-        says("same, if x is not 0", "x (1/x) = 1 ?");
+        says("same, if x is not 0", "x (1/x) =? 1");
     }
 
     @Test
@@ -125,8 +125,8 @@ class CalculatorTest {
     void severalThingsOnALine() {
         says("", "x = 1, y = 2");
         says("1\n2\n3", "x, y, x + y");
-        says("same", "x = 1, y = 2 ?");
-        says("different", "x = 1, y = 3 ?");
+        says("same", "x =? 1, y =? 2");
+        says("different", "x =? 1, y =? 3");
         // Both or neither.
         assertTrue(c.enter("z = 4, x = 2").startsWith("nothing fits"));
         says("z", "z");
@@ -158,12 +158,12 @@ class CalculatorTest {
         says("no ordinary value fits i, j, k" + ORDER, "$H()");
         says("k\n-k\ni\n-i\nj\n-j", "i j, j i, j k, k j, k i, i k");
         says("-1\n-1\n-1", "k^2, i j k, (i j)^2");
-        says("different", "i j = j i ?");
-        says("same", "2 i = i 2, x i = i x ?");
+        says("different", "i j =? j i");
+        says("same", "2 i =? i 2, x i =? i x");
         says("1 + i + j + k\n1 + i + j - k", "(1 + i)(1 + j), (1 + j)(1 + i)");
         says("a^2 + b^2 + c^2 + d^2", "(a + b i + c j + d k)(a - b i - c j - d k)");
         says("-i", "1/i");
-        says("same", "1/(1 + i + j) = (1 - i - j)/3 ?");
+        says("same", "1/(1 + i + j) =? (1 - i - j)/3");
         says("1\n1", "(1 + i + j)(1/(1 + i + j)), (1/(1 + i + j))(1 + i + j)");
         says("-1", "i^-2");
         says("1/2 - 1/2 i", "1/(1 + i)");
@@ -204,9 +204,9 @@ class CalculatorTest {
     @Test
     void whatNeverComesBack() {
         says("no ordinary value fits p, q" + ORDER, "p q - q p = 1");
-        says("different", "p q = q p ?");
-        says("same", "p^2 q = q p^2 + 2 p ?");
-        says("same", "p q^3 = q^3 p + 3 q^2 ?");
+        says("different", "p q =? q p");
+        says("same", "p^2 q =? q p^2 + 2 p");
+        says("same", "p q^3 =? q^3 p + 3 q^2");
     }
 
     @Test
@@ -214,9 +214,9 @@ class CalculatorTest {
         says("no ordinary value fits a, b" + ORDER, "a^2 = 1, b^2 = 1, a b = -b a");
         says("0", "(1 + a)(1 - a)");
         says("1/(1 + a) (not an ordinary value)", "1/(1 + a)");
-        says("same", "1/(1 + 2a) = (2a - 1)/3 ?");
+        says("same", "1/(1 + 2a) =? (2a - 1)/3");
         // Asking has not changed anything.
-        says("different", "a = 1 ?");
+        says("different", "a =? 1");
         says("-1", "(a b)^2");
     }
 
@@ -228,17 +228,39 @@ class CalculatorTest {
     }
 
     @Test
+    void asking() {
+        says("", "x = 2");
+        says("same", "x =? 2");
+        says("same", "x=?2=?1+1");
+        says("different", "x =? 2 =? 3");
+        says("different", "x =? 2, x =? 3");
+        says("yes", "x !=? 3");
+        says("no", "x !=? 2");
+        says("", "$P(a, b): a = b");
+        says("same", "$P(x, 2)?");
+        says("different", "$P(x, 2)?, $P(x, 3)?");
+        says("same", "$P(x, 2)?, x =? 2");
+        assertTrue(c.enter("x = 2?").endsWith("to ask, write =? or !=? between two things, or ? right after a macro"));
+        for (String line : new String[] {"x =? 2, y = 3", "$P(y, 2), x =? 2", "x = 2 =? 2", "x =? 2 = 2", "x =? 2 != 3", "x !=? 2 !=? 3", "x =?",
+            "=? 2", "x ?= 2", "x = ? 2", "$R(a): a =? 1", "$R(a): $P(a, 1)?", "$R(a): a !=? 1"}) {
+            assertTrue(c.enter(line).startsWith("cannot read that"), line);
+        }
+        // Asking says nothing, and a line that cannot be read does not either.
+        says("x = 2\n$P(a, b): a = b", ":list");
+    }
+
+    @Test
     void whatDiffers() {
         says("", "x != 0");
         says("1", "x/x");
-        says("different", "x = 0 ?");
-        says("yes", "x != 0 ?");
-        says("not settled: they can be the same or different", "x != 2 ?");
+        says("different", "x =? 0");
+        says("yes", "x !=? 0");
+        says("not settled: they can be the same or different", "x !=? 2");
         assertTrue(c.enter("x = 0").startsWith("nothing fits"));
         says("", "x^2 = 3x");
         says("3", "x");
-        says("no", "x != 3 ?");
-        says("yes", "x = 3, x != 4 ?");
+        says("no", "x !=? 3");
+        says("yes", "x =? 3, x !=? 4");
         says("x != 0\nx^2 = 3x", ":list");
         assertTrue(c.enter("1 != 1").startsWith("nothing fits"));
         for (String line : new String[] {"x != ", "!= 2", "x ! 2", "a != b != c", "a = b != c", "a != b = c", "x != 1, 2"}) {
@@ -247,7 +269,7 @@ class CalculatorTest {
         says("", ":clear");
         says("no laws: only the lines as written", ":nolaws");
         says("", "x != 1");
-        says("different", "x = 1 ?");
+        says("different", "x =? 1");
         assertTrue(c.enter("x = 1").startsWith("nothing fits"));
     }
 
@@ -258,11 +280,11 @@ class CalculatorTest {
         says("x^3 + 3 x^2 e", "(x + e)^3");
         says("1 - e", "1/(1 + e)");
         says("1/e (not an ordinary value)", "1/e");
-        says("different", "e = 0 ?");
-        says("different", "2 e = 0 ?");
-        says("not settled: they can be the same or different", "x e = 0 ?");
+        says("different", "e =? 0");
+        says("different", "2 e =? 0");
+        says("not settled: they can be the same or different", "x e =? 0");
         says("", "x != 0");
-        says("different", "x e = 0 ?");
+        says("different", "x e =? 0");
         says("(x - e)/x^2", "1/(x + e)");
     }
 
@@ -273,8 +295,8 @@ class CalculatorTest {
         says("a^2 - b^2", "(a + b h)(a - b h)");
         says("2/3 - 1/3 h", "1/(2 + h)");
         says("1/(1 + h) (not an ordinary value)", "1/(1 + h)");
-        says("different", "h = 1 ?");
-        says("yes", "$S() ?");
+        says("different", "h =? 1");
+        says("yes", "$S()?");
         says("", ":clear");
         says("", "h^2 = 1");
         says("1 or -1", "h");
@@ -286,7 +308,7 @@ class CalculatorTest {
         says("(x - e)/x^2, if x is not 0", "1/(x + e)");
         says("1", "(x + e)/(x + e)");
         // What stands before e is the slope.
-        says("same, if x^2 + 1 is not 0", "(x + e)^3/(1 + (x + e)^2) = x^3/(1 + x^2) + e (3x^2 + x^4)/(1 + x^2)^2 ?");
+        says("same, if x^2 + 1 is not 0", "(x + e)^3/(1 + (x + e)^2) =? x^3/(1 + x^2) + e (3x^2 + x^4)/(1 + x^2)^2");
         says("no ordinary value fits f" + ORDER, "f = 1/(x + e)");
         says("(x - e)/x^2, if x is not 0", "f");
         says("1 + e", "1 + e");
@@ -316,8 +338,8 @@ class CalculatorTest {
     void sayingThatOrderMatters() {
         says("no ordinary value fits x, y" + ORDER, "x y != y x");
         says("x y - y x", "x y - y x");
-        says("same", "(x + y)^2 = x^2 + x y + y x + y^2 ?");
-        says("same", "a x = x a ?");
+        says("same", "(x + y)^2 =? x^2 + x y + y x + y^2");
+        says("same", "a x =? x a");
     }
 
     @Test
@@ -329,7 +351,7 @@ class CalculatorTest {
         says("", "$C(p, q)");
         says("-p", "q");
         says("p, where p^2 = -1 (no real number)", "p");
-        says("same", "$C(p) ?");
+        says("same", "$C(p)?");
         says("", ":clear");
         says("", "$C(2 u)");
         says("-1/4  ~  -0.25", "u^2");
@@ -365,7 +387,7 @@ class CalculatorTest {
             says("", line);
         }
         says("", "$T(a, b): 2a + b = 7, a != b, $C(a - 5 + c)");
-        says("yes", "$C(p, q), $T(5, 1 - y) ?");
+        says("yes", "$C(p, q)?, $T(5, 1 - y)?");
         says("4", "y");
     }
 
@@ -405,7 +427,7 @@ class CalculatorTest {
     @Test
     void macrosThatCannotBeRead() {
         for (String line : new String[] {"$", "$None()", "$C(1, 2, 3)", "$C(", "$C(1", "2 $C()", "$C() + 1", "$C(): a = 1", "$P(a): a",
-            "$P(a): $P(a)", "$P(a, a): a = 1", "$P(2): x = 1", "$P(a):", "$P(a): a = 1 ?", "$P(a = ): a = 1", "$P(a = b c d +): a = 1",
+            "$P(a): $P(a)", "$P(a, a): a = 1", "$P(2): x = 1", "$P(a):", "$P(a): a =? 1", "$P(a = ): a = 1", "$P(a = b c d +): a = 1",
             "$P(a: a = 1"}) {
             assertTrue(c.enter(line).startsWith("cannot read that"), line);
         }

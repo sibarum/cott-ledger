@@ -13,8 +13,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A calculator on the command line. A line with {@code =} says that things are the same, and one without asks what something comes to. With
- * {@code ?} at the end, {@code =} asks too. {@code !=} is as {@code =}, and says or asks whether things differ.
+ * A calculator on the command line. A line with {@code =} says that things are the same, and one without asks what something comes to.
+ * {@code =?} asks whether they are the same. {@code !=} says that things differ, and {@code !=?} asks.
  *
  * <p>What was said is kept as typed and written to a new ledger for every line, so a question leaves nothing behind.
  */
@@ -23,11 +23,12 @@ public final class Calculator {
     static final String HELP = """
             x = 2 - y          says that two things are the same
             (x + y)^2          asks what something comes to
-            x + y = 2 ?        asks whether two things are the same
-            x != 0             says that two things differ
+            x + y =? 2         asks whether two things are the same
+            x != 0             says that two things differ, and !=? asks
             2 x y              is 2*x*y, while xy is one name
             x = 1, y = 2       says both
             $C()               says what the macro stands for; $C(j) says it of j
+            $C()?              asks whether all of that is so
             $P(a, b = -a): a + b = 0, a b = 1
                                makes a macro, where b is -a if left out
 
@@ -123,7 +124,11 @@ public final class Calculator {
             if (alone > 0) {
                 return "cannot read that: some of it has an = or != and some has not";
             }
-            return typed.asks() ? ask(book, typed) : say(book, typed, line, newBefore, orderedBefore);
+            long asks = typed.items().stream().filter(Typed.Item::asks).count();
+            if (asks > 0 && asks < typed.items().size()) {
+                return "cannot read that: some of it asks and some of it says";
+            }
+            return asks > 0 ? ask(book, typed) : say(book, typed, line, newBefore, orderedBefore);
         } catch (Typed.Unreadable e) {
             return "cannot read that: " + e.getMessage();
         }

@@ -31,15 +31,15 @@ final class Typed {
 
     /**
      * The sides between the {@code =} signs, by entry, or both sides of one {@code !=}, and how it was typed. If a macro says it, that is with what it was called with in place
-     * of its parameters.
+     * of its parameters. It asks if it has {@code =?} or {@code !=?}, or if there is a {@code ?} after the macro.
      */
-    record Item(List<Integer> sides, boolean differs, String text, boolean byMacro) {}
+    record Item(List<Integer> sides, boolean differs, boolean asks, String text, boolean byMacro) {}
 
     /** What a parameter is: its entry, and how that was typed. */
     private record Given(int entry, String text) {}
 
-    /** What stands between the commas, and whether the line asks. If it defines a macro there is nothing else in it. */
-    record Line(List<Item> items, boolean asks, boolean defines) {}
+    /** What stands between the commas. If it defines a macro there is nothing else in it. */
+    record Line(List<Item> items, boolean defines) {}
 
     /** What a parameter is if nothing is given for it, or {@code null} if something has to be. */
     private record Parameter(String name, List<Token> otherwise) {}
@@ -56,6 +56,8 @@ final class Typed {
 
     private static final char MACRO = '$';
     private static final char DIFFERS = '!';
+    private static final char ASK_SAME = '~';
+    private static final char ASK_DIFFERS = '#';
     private static final char NAME = 'a';
     private static final char NUMBER = '0';
     private static final char END = '.';
@@ -132,6 +134,12 @@ final class Typed {
                     throw new Unreadable("a macro needs a name after the $");
                 }
                 out.add(new Token(MACRO, text.substring(from, i), from));
+            } else if (text.startsWith("=?", i)) {
+                out.add(new Token(ASK_SAME, "=?", from));
+                i += 2;
+            } else if (text.startsWith("!=?", i)) {
+                out.add(new Token(ASK_DIFFERS, "!=?", from));
+                i += 3;
             } else if (text.startsWith("!=", i)) {
                 out.add(new Token(DIFFERS, "!=", from));
                 i += 2;
@@ -153,12 +161,11 @@ final class Typed {
     private Line line() {
         if (defines()) {
             define();
-            return new Line(List.of(), false, true);
+            return new Line(List.of(), true);
         }
         List<Item> items = items();
-        boolean asks = take('?');
         end();
-        return new Line(items, asks, false);
+        return new Line(items, false);
     }
 
     private void end() {
@@ -174,25 +181,33 @@ final class Typed {
                 throw new Unreadable("it says more than " + MAX_ITEMS + " things");
             }
             if (kind() == MACRO) {
-                out.addAll(call());
+                List<Item> said = call();
+                boolean asks = take('?');
+                said.forEach(i -> out.add(asks ? new Item(i.sides(), i.differs(), true, i.text(), true) : i));
             } else {
                 int from = next;
                 List<Integer> sides = new ArrayList<>(List.of(sum()));
-                boolean differs = take(DIFFERS);
-                if (differs) {
-                    sides.add(sum());
-                } else {
-                    while (take('=')) {
+                char sign = kind();
+                boolean differs = sign == DIFFERS || sign == ASK_DIFFERS;
+                boolean asks = sign == ASK_SAME || sign == ASK_DIFFERS;
+                if (differs || asks || sign == '=') {
+                    while (take(sign)) {
                         sides.add(sum());
                     }
                 }
-                if (kind() == DIFFERS || differs && kind() == '=') {
-                    throw new Unreadable("a != stands between two things only; use commas to say more");
+                if (differs && sides.size() > 2 || isSign(kind())) {
+                    throw new Unreadable(differs || kind() == DIFFERS || kind() == ASK_DIFFERS
+                            ? "a " + (asks || kind() == ASK_DIFFERS ? "!=?" : "!=") + " stands between two things only; use commas for more"
+                            : "= says and =? asks; use a comma to do both kinds of thing apart");
                 }
-                out.add(new Item(List.copyOf(sides), differs, written(from), byMacro));
+                out.add(new Item(List.copyOf(sides), differs, asks, written(from), byMacro));
             }
         } while (take(','));
         return out;
+    }
+
+    private static boolean isSign(char kind) {
+        return kind == '=' || kind == DIFFERS || kind == ASK_SAME || kind == ASK_DIFFERS;
     }
 
     /** What was typed from this token up to here, with what the parameters are in their place. */
@@ -266,8 +281,12 @@ final class Typed {
             given.put(p.name(), new Given(aside.unknown(), p.name()));
         }
         Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, given, new HashSet<>(), true, count);
-        if (body.items().stream().anyMatch(i -> i.sides().size() == 1)) {
+        List<Item> items = body.items();
+        if (items.stream().anyMatch(i -> i.sides().size() == 1)) {
             throw new Unreadable("everything in a macro has to have an = or !=");
+        }
+        if (items.stream().anyMatch(Item::asks)) {
+            throw new Unreadable("a macro says things and cannot ask; put the ? after it where it is used");
         }
         body.end();
         macros.put(name, macro);
@@ -437,6 +456,9 @@ final class Typed {
 
     private Unreadable unexpected() {
         Token t = tokens.get(next);
+        if (t.kind() == '?') {
+            return new Unreadable("to ask, write =? or !=? between two things, or ? right after a macro");
+        }
         return new Unreadable(t.kind() == END ? "something is missing at the end"
                 : "'" + t.text() + "' is not expected at place " + (t.at() + 1));
     }
