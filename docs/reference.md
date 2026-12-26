@@ -214,10 +214,10 @@ no ordinary value fits w, so the laws are not used there
 
   A question is answered by taking the opposite and looking for a sum that comes to a number below zero (`Above`). It is made of what was said, products of two of
   those (of three if there are few), squares, and the numbers that fit an unknown. The sum is found exactly. What needs higher products is "not settled".
-  What is compared need not be made of ordinary values. After `$I()` and `u x = u, u v = 1`, `u J r v` is a number, and `0 <= u J f^2 v` says
+  What is compared need not be made of ordinary values. After `$Calculus()` and `u x = u, u v = 1`, `u J r v` is a number, and `0 <= u J f^2 v` says
   that the area under `f^2` from `0` to `1` is not below zero. That has to be said of each `f`. That is a way to say something of an
   `f` that is not known. One that is known is measured.
-* An area is measured (`Areas`). To the ledger `D` and `J` are only things with some lines about them. If those lines are the ones of `$I()`, then `D` is read as the slope by a
+* An area is measured (`Areas`). To the ledger `D` and `J` are only things with some lines about them. If those lines are the ones of `$Calculus()`, then `D` is read as the slope by a
   real number `x`, `J` as the area from where it starts, and a `u` with `u x = a u, u v = 1` as reading off at `a`. So `u J r v` is the area under `r` from there to `a`. That reading is
   not among the lines, and it is all that is known here of what an area is. `r` has to be one polynomial in `x` over another, by a line such as `r (1 + x^2) = 1`, and to commute with `x`.
   It is cut into strips and in each written as a series with bounds on what is left out, so what is said of it is certain. Where `r` has no bounds it has no area.
@@ -237,21 +237,42 @@ no ordinary value fits w, so the laws are not used there
   A root undoes a power, turns and all. So `((-3)^2)^(1/2)` is `-3` and not `3`, while `9^(1/2)` is `3`. A sum forgets how its parts turned, and turns
   are not known of an unknown. A part of a turn in a sum is shown as a power of `-1`: `3 + 4*1^(1/4)` is `3 + 4 (-1)^(1/2)`. There, turns other than quarters are
   not put together: `1^(1/3) + 1^(2/3)` stays as it is. `i^2 = -1` does not say which way `i` turns, and `i = 1^(1/4)` does.
+* An exponent can be anything (`Powers`). A power is known by how often it takes each thing its base is made of, so `6^x` takes `x` twos and `x` threes. If some
+  powers, each taken a whole number of times, come to a whole number of those things, then their product is that product. This gives `a^b a^c = a^(b + c)`,
+  `a^(-b) = 1/a^b`, `(a^b)^3 = a^(3 b)` and `2^x 3^x = 6^x`. No power of what is not zero is zero. `(a^b)^c = a^(b c)` and `(a c)^b = a^b c^b` are not
+  always so, and do not follow.
+
+  A base has the turns it had: `1^x 1^y` is `1^(x + y)`, and `((-3)^2)^x` is `(-3)^(2x)` but need not be `9^x`.
+
+  Where order matters in the exponent, as in `2^i`, exponents are added only if they go past each other, and the power goes past whatever its exponent goes past.
+  If it matters in the base, only whole powers are worked out.
+
+  A real power of what is above zero is above zero. Of two powers of one base above 1, the one with the greater exponent is greater. If base and exponent have a
+  size, so has the power: `2^pi` is about `8.82497782707...`. The other way round, `x` is `3` after `2^x = 8` if it is real. Others that fit also turn, and are
+  not listed.
+* `a % b` is what is left of `a` after taking away `b` a whole number of times. It is at least `0` and less than `b`, so `-1 % 3` is `2`. Writing it says that `a` is
+  a real number and `b` one above zero. The number of times has no sign of its own, as it is `(a - a % b)/b`.
+
+  `a % b = 0` says that `a` is divisible by `b`, and `k % 1 = 0` that `k` is whole. What is made of whole numbers by adding, subtracting and multiplying is whole
+  too, and a whole number of turns is `1`. Between two whole numbers there is no other, so `0 < k < 1` is rejected. If there are no more than 13 that can
+  still be meant, they are listed, though some of them may be ruled out by something that was not found.
 * A comma puts several things on one line. They are said together or, if they do not fit, not at all.
 * A macro is a name for such a line. `$C()` is built in, and is `$C(a = i, b = -a): a + b = 0, a b = 1`. So `$C()` says `i + (-i) = 0` and
   `i (-i) = 1`, and then `(2 + 3i)(1 - i)` is `5 + i`. `$C(j)` says it of `j`, and `$C(p, q)` of two names.
 
-  `$H(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions. `$D(a = e)` says `a^2 = 0, a != 0`, the dual
-  numbers, and `$S(a = h)` says `a^2 = 1, a != 1, a != -1`, the split-complex numbers.
+  `$H(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions. `$Dual(a = eps)` says `a^2 = 0, a != 0`, the dual
+  numbers, and `$Split(a = h)` says `a^2 = 1, a != 1, a != -1`, the split-complex numbers.
 
-  `$I(x = x, D = D, J = J, v = v)` says `D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0`: `D` finds slopes, `J` integrates from where `x` is `0`,
+  `$Phi(p = phi)` says `p^2 = p + 1, p > 0`: the golden ratio. `$Psi(p = psi)` says `p^2 = p + 1, p < 0`: the other number that fits the same equation.
+
+  `$Calculus(x = x, D = D, J = J, v = v)` says `D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0`: `D` finds slopes, `J` integrates from where `x` is `0`,
   and `v` is the function that is `1` everywhere, so `x^2 v` is `x^2` as a function. `J x^2 v` is `1/3 x^3 v`. `J` undoes `D` from one side only:
   `J D` is not `1`, and `1 - J D` reads off what stands at the start. `x J - J x = J^2`, integration by parts, follows. After `u x = a u, u v = 1`, `u` reads
   off at `a`, and `u J x^2 v` is `1/3 a^3`. Any other function has to be described by lines: its slope, that it commutes with `x`, and where it starts.
-  No function is found that the lines do not name. `x r = 1, r x = 1` does not fit with `$I()`, since `1/x` has no integral from `0`. To start at `1`,
+  No function is found that the lines do not name. `x r = 1, r x = 1` does not fit with `$Calculus()`, since `1/x` has no integral from `0`. To start at `1`,
   type the lines with `J D (x - 1) = x - 1` instead.
 
-  For a second direction, say `$I(y, E, K, v)` too, and `D y = y D, E x = x E, x y = y x`. `D` and `E` are then partial slopes. An unknown may be
+  For a second direction, say `$Calculus(y, E, K, v)` too, and `D y = y D, E x = x E, x y = y x`. `D` and `E` are then partial slopes. An unknown may be
   defined by its own integral: after `f = v + J f`, `D f` is `f`. An unknown that the lines settle is solved for:
   `h = x^2 v + K D^2 h`, `D^4 h = 0` and `K x = x K, K D = D K` give `h` as `2 t v + x^2 v`. `J K =? K J` is not settled, though both orders agree on `x^2 y v` once `J y = y J, K x = x K` is said.
 
@@ -263,10 +284,10 @@ no ordinary value fits w, so the laws are not used there
   A name in a macro that is not in its brackets is its own. It has nothing to do with the same name outside, and is new every time the macro is used. So a macro with
   such names cannot be asked about with a `?`. To say something of an outside `u`, put it in the brackets, as in `$K(f, u = u): u f = 0`.
 
-  `$P(p = pi)` brings in pi and nothing else. It is `$I(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v`: four times the area under
+  `$Pi(p = pi)` brings in pi and nothing else. It is `$Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v`: four times the area under
   `1/(1 + x^2)` from `0` to `1`. Until then `pi` is a name like any other.
 * A function is a name for a value, as a macro is one for a line. `f(x, y): x^2 + y` makes one, for every `x` and `y`, and `f(3, 4)` is `13`. All parameters are
-  filled in at once, so `f(y, x)` is `y^2 + x`. It is written out where it is called, and the laws know nothing of it. After `$I()`, `D f(x) v` is
+  filled in at once, so `f(y, x)` is `y^2 + x`. It is written out where it is called, and the laws know nothing of it. After `$Calculus()`, `D f(x) v` is
   the slope of it. A function can use only its parameters and functions defined before it, so not itself, nor any name from outside. `f` alone, as in `f + 5`, means nothing
   yet, except as an argument. A name that is already a value cannot become a function. `f(x) = x^2` with an `=` makes no function, and cannot be read unless `f` is
   one already. `:functions` lists them.
@@ -283,7 +304,7 @@ no ordinary value fits w, so the laws are not used there
   a sum by the laws. The answer may have a condition, as `x/x in F?` is `yes, if x is not 0`. Products
   of up to six of the things are tried, or 200 products in all, and beyond that only whether every name in it is in the scope.
 
-  It is `no` if nothing fits once it is taken to be in the scope. What is in it goes past whatever goes past all that the scope is made from. So after `$I()`, `D` is
+  It is `no` if nothing fits once it is taken to be in the scope. What is in it goes past whatever goes past all that the scope is made from. So after `$Calculus()`, `D` is
   not in what is made from `x`, since `D x` is not `x D`. And if all products come to sums of a few, as those of `i` do to `s + t i`, it has to be one of those sums, with
   fractions for `s` and `t`. If neither shows anything it is "not settled", as for a `y` that nothing is said of. Without the laws it is never `no`.
 

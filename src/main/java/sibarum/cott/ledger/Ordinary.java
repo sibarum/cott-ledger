@@ -120,6 +120,11 @@ public final class Ordinary {
             return top.number().over(bottom.number());
         }
 
+        /** To know the same fraction by. */
+        List<Poly> key() {
+            return List.of(top, bottom);
+        }
+
         TreeSet<Integer> variables() {
             TreeSet<Integer> out = top.variables();
             out.addAll(bottom.variables());
@@ -231,6 +236,10 @@ public final class Ordinary {
     private Map<Integer, Boolean> fixed;
     private String clash;
     private String tooLarge;
+    private final Turns turns;
+    private static final int MAX_WHOLES = 4;
+    /** What is known to be a whole number, by what was left over. */
+    private final List<Value> wholes = new ArrayList<>();
 
     public Ordinary(Ledger ledger) {
         this(ledger, id -> "#" + id);
@@ -240,6 +249,7 @@ public final class Ordinary {
     public Ordinary(Ledger ledger, IntFunction<String> names) {
         this.ledger = ledger;
         this.names = names;
+        this.turns = new Turns(ledger);
     }
 
     /** For the conditions of an answer only: what this says is not zero is not among them. */
@@ -316,7 +326,22 @@ public final class Ordinary {
     record Fits(List<Rational[]> numbers, boolean allReal) {}
 
     /** What some entries come to, but for those that are not known, and what {@link Above} needs to go on from there. */
-    record Shapes(Map<Integer, Words> words, Rules rules, Map<Integer, Poly> under, Map<Integer, Fits> fits) {}
+    record Shapes(Map<Integer, Words> words, Rules rules, Map<Integer, Poly> under, Map<Integer, Fits> fits, Map<Integer, Raised> powers,
+            List<Words> wholes) {}
+
+    /** A power that is not worked out, by its base and its exponent. */
+    record Raised(Words base, Words exponent) {}
+
+    /** Whether there is a power whose exponent is not a fraction. */
+    boolean hasOpenPowers() {
+        build();
+        for (int id = 0; id < ledger.size() && clash == null && tooLarge == null; id++) {
+            if (isPower(id) && !value(((Entry.Acted) ledger.entry(id)).number()).isNumber()) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     Shapes shapes(Collection<Integer> ids) {
         build();
@@ -327,6 +352,16 @@ public final class Ordinary {
         for (int id : ids) {
             if (mixed(id) != null) {
                 found.put(id, mixed(id).words());
+            }
+        }
+        Map<Integer, Raised> powers = new TreeMap<>();
+        for (int id = 0; id < ledger.size() && powers.size() < Powers.MAX_POWERS; id++) {
+            if (isPower(id)) {
+                Entry.Acted a = (Entry.Acted) ledger.entry(id);
+                if (value(a.number()).isNumber() && value(a.value()).isNumber()) {
+                    continue;
+                }
+                powers.put(id, new Raised(mixed(a.value()).words(), mixed(a.number()).words()));
             }
         }
         Rules all = rules(loose.isEmpty() ? List.of() : ordered());
@@ -341,6 +376,9 @@ public final class Ordinary {
         for (var e : found.entrySet()) {
             e.setValue(all.reduce(e.getValue()));
         }
+        List<Words> counted = wholes.stream().map(w -> mixed(w).words()).map(all::reduce).filter(Words::isOrdinary).distinct().toList();
+        Rules last = all;
+        powers.replaceAll((_, p) -> new Raised(last.reduce(p.base()), last.reduce(p.exponent())));
         Map<Integer, Fits> fits = new TreeMap<>();
         TreeSet<Integer> unknowns = new TreeSet<>();
         zero.forEach(p -> unknowns.addAll(p.variables()));
@@ -350,7 +388,7 @@ public final class Ordinary {
                 only(zero, id).filter(p -> p.degree(id) <= MAX_DEGREE).ifPresent(p -> fits.put(id, fits(once(p, id), id, root)));
             }
         }
-        return new Shapes(found, all, names, fits);
+        return new Shapes(found, all, names, fits, powers, counted);
     }
 
     /** The root of a positive number is the positive one. */
@@ -389,6 +427,13 @@ public final class Ordinary {
 
     String nameOf(int id) {
         return name(id);
+    }
+
+    String nameOf(Ledger.Rest r) {
+        if (parent == null) {
+            build();
+        }
+        return "(" + typed(r.total(), new HashSet<>()).in(PRODUCT) + " % " + typed(r.side(), new HashSet<>()).in(POWER) + ")";
     }
 
     /** Whether the laws may be used for this entry. */
@@ -832,7 +877,7 @@ public final class Ordinary {
         Set<String> out = new LinkedHashSet<>();
         Basis basis = new Basis(zero);
         Set<Poly> seen = new HashSet<>();
-        for (Poly side : sides) {
+        for (Poly side : bases(sides)) {
             if (never(side, zero) || !seen.add(basis.reduce(side)) || isNotZero.test(side)) {
                 continue;
             }
@@ -1081,6 +1126,7 @@ public final class Ordinary {
                 case Entry.Whole w -> number(id, new Rational(w.value(), BigInteger.ONE));
                 case Entry.Closed c -> node(symbol(c.op()), c.left(), c.right(), id);
                 case Entry.Completed c -> node(symbol(c.op()), id, c.side(), c.total());
+                case Entry.Acted a when a.join() == Op.MUL && isTurned(a) -> { }
                 case Entry.Acted a -> node(a.join() == Op.ADD ? Symbol.ACT_ADD : Symbol.ACT_MUL, a.number(), a.value(), id);
                 case Entry.Opened o -> {
                     if (o.first()) {
@@ -1237,6 +1283,19 @@ public final class Ordinary {
                 if (mixed(a.value()) == null || mixed(a.number()) == null) {
                     yield null;
                 }
+                if (n == null && value(a.value()) != null && madeOf(a.value()) != null) {
+                    // It is something of its own, and what it has to do with others is in the lines ({@link #orderedPowers}).
+                    Poly base = value(a.value()).top();
+                    Mixed exponent = mixed(a.number());
+                    Map<Integer, Poly> sides = new TreeMap<>(exponent.sides());
+                    sides.putAll(value(a.value()).sides());
+                    if (!base.isNumber()) {
+                        sides.put(id, base);
+                    }
+                    Set<Integer> from = new TreeSet<>(exponent.from());
+                    from.addAll(value(a.value()).from());
+                    yield new Mixed(Words.letter(id), sides, from);
+                }
                 if (n == null || !n.isNumber() || !n.number().den().equals(BigInteger.ONE)
                         || n.number().abs().compareTo(Rational.of(Algebra.MAX_POWER)) > 0) {
                     throw new Algebra.TooLarge("where order matters only whole powers up to " + Algebra.MAX_POWER + " are worked out");
@@ -1319,7 +1378,110 @@ public final class Ordinary {
                 out.add(new Ordered(a.words().minus(b.words()), a.with(Words.ZERO, b).from(), true, -1));
             }
         }
+        orderedPowers(out);
         return out;
+    }
+
+    private boolean isMixedPower(int id) {
+        return ledger.entry(id) instanceof Entry.Acted a && a.join() == Op.MUL && own[id] == null && ownMixed[id] != null
+                && ownMixed[id].words().equals(Words.letter(id));
+    }
+
+    /**
+     * The same as {@link #powers} where order matters in the exponent. Such a power goes past whatever its exponent goes past, and exponents are only added up if
+     * they go past each other.
+     */
+    private void orderedPowers(List<Ordered> out) {
+        List<Integer> all = new ArrayList<>();
+        for (int id = 0; id < ledger.size(); id++) {
+            if (isMixedPower(id) || isPower(id) && madeOf(((Entry.Acted) ledger.entry(id)).value()) != null) {
+                all.add(id);
+            }
+        }
+        if (all.stream().noneMatch(this::isMixedPower) || all.size() > Powers.MAX_POWERS) {
+            return;
+        }
+        Rules known = rules(out);
+        if (known.clashes()) {
+            return;
+        }
+        Map<Integer, Words> exponents = new LinkedHashMap<>();
+        for (int id : all) {
+            exponents.put(id, known.reduce(mixed(((Entry.Acted) ledger.entry(id)).number()).words()));
+        }
+        Set<Integer> letters = known.letters();
+        for (int id : all) {
+            if (!isMixedPower(id)) {
+                continue;
+            }
+            Words power = Words.letter(id);
+            Words exponent = exponents.get(id);
+            Set<Integer> from = ownMixed[id].from();
+            List<Words> past = new ArrayList<>(List.of(exponent));
+            letters.stream().filter(l -> l != id && isPast(known, exponent, Words.letter(l))).forEach(l -> past.add(Words.letter(l)));
+            all.stream().filter(o -> o < id && isMixedPower(o) && isPast(known, exponent, exponents.get(o))).forEach(o -> past.add(Words.letter(o)));
+            for (Words w : past) {
+                Words zero = power.times(w).minus(w.times(power));
+                if (!zero.isZero()) {
+                    out.add(new Ordered(zero, from, false, -1));
+                }
+            }
+        }
+        Set<List<Integer>> groups = new LinkedHashSet<>();
+        for (int first : all) {
+            List<Integer> group = new ArrayList<>(List.of(first));
+            for (int id : all) {
+                if (id != first && group.stream().allMatch(g -> isPast(known, exponents.get(g), exponents.get(id)))) {
+                    group.add(id);
+                }
+            }
+            if (group.stream().anyMatch(this::isMixedPower)) {
+                groups.add(group.stream().sorted().toList());
+            }
+        }
+        groups.forEach(g -> orderedPowers(out, g, exponents));
+    }
+
+    private static boolean isPast(Rules rules, Words a, Words b) {
+        return rules.reduce(a.times(b).minus(b.times(a))).isZero();
+    }
+
+    private void orderedPowers(List<Ordered> out, List<Integer> group, Map<Integer, Words> exponents) {
+        List<Map<Powers.Part, Rational>> rows = new ArrayList<>();
+        Map<Object, Words> units = new LinkedHashMap<>();
+        for (int id : group) {
+            int base = ((Entry.Acted) ledger.entry(id)).value();
+            Map<Powers.Part, Rational> row = new HashMap<>();
+            madeOf(base).forEach((thing, n) -> {
+                exponents.get(id).terms().forEach((t, c) -> row.put(new Powers.Part(thing, t), c.times(n)));
+                units.computeIfAbsent(thing, t -> t.equals(Powers.TURN) ? Words.of(Poly.of(Rational.of(-1)))
+                        : t instanceof BigInteger p ? Words.of(Poly.of(new Rational(p, BigInteger.ONE))) : mixed(shorter(value(base))).words());
+            });
+            rows.add(row);
+        }
+        for (Object thing : units.keySet()) {
+            rows.add(Map.of(new Powers.Part(thing, Words.Term.ONE), thing.equals(Powers.TURN) ? Rational.of(1, 2) : Rational.ONE));
+        }
+        List<Words> made = new ArrayList<>(group.stream().map(id -> isMixedPower(id) ? Words.letter(id) : Words.of(Poly.variable(id))).toList());
+        made.addAll(units.values());
+        for (int[] times : Powers.relations(rows)) {
+            Words left = Words.ONE;
+            Words right = Words.ONE;
+            Set<Integer> from = new TreeSet<>();
+            for (int k = 0; k < times.length; k++) {
+                for (int n = Math.abs(times[k]); n > 0; n--) {
+                    left = times[k] > 0 ? left.times(made.get(k)) : left;
+                    right = times[k] < 0 ? right.times(made.get(k)) : right;
+                }
+                if (times[k] != 0 && k < group.size()) {
+                    from.addAll(mixed(group.get(k)).from());
+                }
+            }
+            Words zero = left.minus(right);
+            if (!zero.isZero()) {
+                out.add(new Ordered(zero, from, false, -1));
+            }
+        }
     }
 
     private static void ordered(List<Ordered> out, Mixed a, Mixed b, int by) {
@@ -1379,7 +1541,12 @@ public final class Ordinary {
     /** The unknowns behind lines that clash, none of which can be left out. */
     private Set<Integer> atFault(List<Ordered> ordered) {
         List<Ordered> out = new ArrayList<>(ordered);
-        for (Ordered o : ordered.size() > 12 ? List.<Ordered>of() : ordered) {
+        // Those that say nothing of order are seldom to blame. They go together, as there may be too many lines to try each.
+        List<Ordered> ofOrder = ordered.stream().filter(o -> !o.zero().isOrdinary()).toList();
+        if (ofOrder.size() < ordered.size() && rules(ofOrder).clashes()) {
+            out = new ArrayList<>(ofOrder);
+        }
+        for (Ordered o : out.size() > 12 ? List.<Ordered>of() : List.copyOf(out)) {
             List<Ordered> without = new ArrayList<>(out);
             without.remove(o);
             if (rules(without).clashes()) {
@@ -1579,6 +1746,289 @@ public final class Ordinary {
         for (int k = 0; k < ledger.differences().size(); k++) {
             Ledger.Difference d = ledger.differences().get(k);
             differ(out, value(d.left()), value(d.right()), d, -1 - k);
+        }
+        rests(out);
+        powers(out);
+        return out;
+    }
+
+    // ---- what is left over ----
+
+    /** What takes so many of some whole numbers and one more number, which need not be whole. */
+    private record Counted(BigInteger[] times, Rational more) {}
+
+    /** What the lines say without having divided by anything, or {@code null} if that already does not fit. */
+    private Basis sure(List<Line> lines) {
+        List<Poly> sure = zero(lines.stream().filter(l -> l.sides().values().stream().allMatch(s -> isNeverZero(Value.of(s)))).toList());
+        return clashes(sure) ? null : new Basis(sure);
+    }
+
+    /**
+     * What is left over is known if the rest is made of whole numbers: after {@code x % 2 = 0}, {@code x/2} is whole, and so {@code (x + 5)/2} is a whole
+     * number and a half, which leaves 1. What differs by a whole number leaves the same.
+     */
+    private void rests(List<Line> out) {
+        wholes.clear();
+        List<Ledger.Rest> all = ledger.rests().stream().filter(r -> value(r.total()) != null && value(r.side()) != null && value(r.rest()) != null
+                && !value(r.side()).top().isZero()).toList();
+        Basis basis = all.isEmpty() ? null : sure(out);
+        if (basis == null) {
+            return;
+        }
+        List<Value> parts = new ArrayList<>();
+        Set<Integer> names = new TreeSet<>();
+        for (Ledger.Rest r : all) {
+            Value a = value(r.total());
+            Value b = value(r.side());
+            Value y = value(r.rest());
+            parts.add(shorter(ratio(a, b)));
+            wholes.add(shorter(ratio(close(Op.ADD, a, y.as(y.top().scale(Rational.of(-1)), y.bottom())), b)));
+            names.addAll(a.variables());
+            names.addAll(y.variables());
+        }
+        int n = wholes.size();
+        for (int i = 0; i < n && n <= MAX_WHOLES; i++) {
+            for (int j = 0; j <= i; j++) {
+                wholes.add(shorter(close(Op.MUL, wholes.get(i), wholes.get(j))));
+            }
+        }
+        for (int id : names) {
+            Counted is = counted(Value.of(Poly.variable(id)), basis);
+            if (is != null && is.more().den().equals(BigInteger.ONE)) {
+                wholes.add(Value.of(Poly.variable(id)));
+            }
+        }
+        for (int k = 0; k < all.size(); k++) {
+            Ledger.Rest r = all.get(k);
+            Counted is = counted(parts.get(k), basis);
+            Value b = value(r.side());
+            if (is != null) {
+                Rational more = is.more().minus(new Rational(Turns.floor(is.more()), BigInteger.ONE));
+                line(out, value(r.rest()), b.as(b.top().scale(more), b.bottom()), r.rest(), r.total(), r.side());
+                continue;
+            }
+            for (int j = 0; j < k; j++) {
+                Value other = parts.get(j);
+                Counted apart = counted(close(Op.ADD, parts.get(k), other.as(other.top().scale(Rational.of(-1)), other.bottom())), basis);
+                if (apart != null && apart.more().den().equals(BigInteger.ONE)) {
+                    Ledger.Rest o = all.get(j);
+                    line(out, ratio(value(r.rest()), b), ratio(value(o.rest()), value(o.side())), r.rest(), r.total(), r.side(), o.rest(), o.total(), o.side());
+                    break;
+                }
+            }
+        }
+    }
+
+    /** For a side that was said to be above zero. */
+    private static Value ratio(Value a, Value b) {
+        return a.with(a.top().times(b.bottom()), a.bottom().times(b.top()), b);
+    }
+
+    /** {@code null} if it is not made of whole numbers and one other in any way that was found. */
+    private Counted counted(Value v, Basis basis) {
+        List<Value> all = new ArrayList<>(List.of(v));
+        all.addAll(wholes);
+        Poly under = all.stream().map(Value::bottom).distinct().reduce(Poly.ONE, Poly::times);
+        Poly one = basis.reduce(under);
+        if (one.isZero()) {
+            return null;
+        }
+        // Numbers are left out, so that whatever number is still missing can be seen.
+        Map<Integer, Integer> by = one.terms().keySet().iterator().next();
+        List<Poly> polys = new ArrayList<>();
+        List<Map<Powers.Part, Rational>> rows = new ArrayList<>();
+        for (Value w : all) {
+            Poly p = basis.reduce(w.top().times(Basis.divide(under, w.bottom())));
+            polys.add(p);
+            Rational c = p.terms().getOrDefault(by, Rational.ZERO).over(one.terms().get(by));
+            rows.add(row(Map.of(Powers.TURN, Rational.ONE), p.minus(one.scale(c))));
+        }
+        BigInteger[] times = Powers.made(rows);
+        if (times == null) {
+            return null;
+        }
+        Poly left = polys.getFirst();
+        for (int k = 0; k < times.length; k++) {
+            left = left.minus(polys.get(k + 1).scale(new Rational(times[k], BigInteger.ONE)));
+        }
+        return new Counted(times, left.terms().getOrDefault(by, Rational.ZERO).over(one.terms().get(by)));
+    }
+
+    // ---- powers ----
+
+    /** A power that is not worked out, what its base is made of and how often, and its exponent. */
+    private record Power(int id, Map<Object, Rational> of, Value exponent) {}
+
+    /**
+     * Whether the base turned other than its value says, as {@code (-3)^2} did and 9 did not. So one power of it can be other than that of the same
+     * number. If the exponent is a number, that was seen to when it was written ({@link Turns#power}).
+     */
+    private boolean isTurned(Entry.Acted a) {
+        if (turns.asBase(a.number()).isPresent()) {
+            return false;
+        }
+        return turns.asBase(a.value()).filter(b -> !b.size().isZero()).filter(b -> {
+            Rational twice = b.turn().times(Rational.of(2));
+            boolean one = b.size().equals(Rational.ONE) && b.degree() == 1;
+            return twice.den().equals(BigInteger.ONE) && !(twice.num().testBit(0) ? twice.equals(Rational.ONE) : one ? twice.equals(Rational.of(2)) : twice.isZero());
+        }).isPresent();
+    }
+
+    /** What the base is made of, or {@code null} if nothing is known of a power of it. */
+    private Map<Object, Rational> madeOf(int base) {
+        Turns.Base known = turns.asBase(base).orElse(null);
+        Value v = value(base);
+        if (known == null && v.isNumber() && !v.number().equals(Rational.ONE)) {
+            known = new Turns.Base(v.number().abs(), 1, v.number().signum() < 0 ? Rational.of(1, 2) : Rational.ZERO);
+        }
+        if (known == null) {
+            return v.isNumber() ? null : Map.of(shorter(v.as(v.top(), v.bottom())).key(), Rational.ONE);
+        }
+        if (known.size().isZero()) {
+            return null;
+        }
+        Map<Object, Rational> out = Powers.primes(known.size());
+        Rational part = Rational.of(1, known.degree());
+        out.replaceAll((_, n) -> n.times(part));
+        if (!known.turn().isZero()) {
+            out.put(Powers.TURN, known.turn());
+        }
+        return out;
+    }
+
+    private boolean isPower(int id) {
+        return id >= 0 && ledger.entry(id) instanceof Entry.Acted a && a.join() == Op.MUL && own[id] != null
+                && own[id].top().equals(Poly.variable(id)) && value(a.value()) != null && value(a.number()) != null;
+    }
+
+    /** What the exponents say of powers ({@link Powers}). No power of what is not zero is zero. */
+    private void powers(List<Line> out) {
+        List<Power> all = new ArrayList<>();
+        boolean open = false;
+        for (int id = 0; id < ledger.size(); id++) {
+            if (isPower(id)) {
+                Entry.Acted a = (Entry.Acted) ledger.entry(id);
+                Map<Object, Rational> of = madeOf(a.value());
+                if (of != null) {
+                    all.add(new Power(id, of, value(a.number())));
+                    open |= !value(a.number()).isNumber();
+                    if (isNeverZero(value(a.value()))) {
+                        notZero.add(Poly.variable(id));
+                    }
+                }
+            }
+        }
+        if (all.isEmpty() || all.size() > Powers.MAX_POWERS) {
+            return;
+        }
+        // What the other lines say of the exponents, but for those that divided by something.
+        List<Poly> sure = open ? zero(out.stream().filter(l -> l.sides().isEmpty()).toList()) : List.of();
+        if (clashes(sure)) {
+            // Then every two exponents would seem to be the same.
+            return;
+        }
+        Basis basis = new Basis(sure);
+        Set<Poly> bottoms = new LinkedHashSet<>();
+        all.forEach(p -> bottoms.add(p.exponent().bottom()));
+        boolean turned = all.stream().anyMatch(p -> p.of().containsKey(Powers.TURN));
+        if (turned) {
+            wholes.forEach(w -> bottoms.add(w.bottom()));
+        }
+        Poly under = bottoms.stream().reduce(Poly.ONE, Poly::times);
+        List<Map<Powers.Part, Rational>> rows = new ArrayList<>();
+        Map<Object, Value> units = new LinkedHashMap<>();
+        for (Power p : all) {
+            Poly exponent = basis.reduce(p.exponent().top().times(Basis.divide(under, p.exponent().bottom())));
+            rows.add(row(p.of(), exponent));
+            for (Object thing : p.of().keySet()) {
+                units.computeIfAbsent(thing, t -> thing.equals(Powers.TURN) ? Value.of(Poly.of(Rational.of(-1)))
+                        : t instanceof BigInteger n ? Value.of(Poly.of(new Rational(n, BigInteger.ONE)))
+                        : shorter(value(((Entry.Acted) ledger.entry(p.id())).value())));
+            }
+        }
+        Poly one = basis.reduce(under);
+        if (one.isZero()) {
+            return;
+        }
+        List<Value> made = new ArrayList<>(units.values());
+        for (Object thing : units.keySet()) {
+            rows.add(row(Map.of(thing, thing.equals(Powers.TURN) ? Rational.of(1, 2) : Rational.ONE), one));
+        }
+        for (Value w : turned ? wholes : List.<Value>of()) {
+            // A whole number of turns comes to 1.
+            rows.add(row(Map.of(Powers.TURN, Rational.ONE), basis.reduce(w.top().times(Basis.divide(under, w.bottom())))));
+            made.add(Value.of(Poly.ONE));
+        }
+        for (int[] times : Powers.relations(rows)) {
+            relation(out, all, made, times);
+        }
+    }
+
+    private static Map<Powers.Part, Rational> row(Map<Object, Rational> of, Poly exponent) {
+        Map<Powers.Part, Rational> out = new HashMap<>();
+        of.forEach((thing, n) -> exponent.terms().forEach((product, c) -> out.put(new Powers.Part(thing, product), c.times(n))));
+        return out;
+    }
+
+    private void relation(List<Line> out, List<Power> all, List<Value> units, int[] times) {
+        Value left = Value.of(Poly.ONE);
+        Value right = left;
+        Set<Integer> about = new TreeSet<>();
+        Map<Integer, Poly> sides = new TreeMap<>();
+        for (int k = 0; k < times.length; k++) {
+            if (times[k] == 0) {
+                continue;
+            }
+            Value v = k < all.size() ? Value.of(Poly.variable(all.get(k).id())) : units.get(k - all.size());
+            int n = Math.abs(times[k]);
+            Value power = v.as(v.top().power(n), v.bottom().power(n));
+            if (times[k] > 0) {
+                left = close(Op.MUL, left, power);
+            } else {
+                right = close(Op.MUL, right, power);
+            }
+            if (k < all.size()) {
+                Power p = all.get(k);
+                about.addAll(unknowns(p.id()));
+                sides.putAll(p.exponent().sides());
+                Poly base = value(((Entry.Acted) ledger.entry(p.id())).value()).top();
+                // Those with fractions above zero in the exponent hold for zero as well.
+                if (!p.exponent().isNumber() || p.exponent().number().signum() < 0) {
+                    sides.put(p.id(), base.isNumber() ? Poly.variable(p.id()) : base.times(Poly.variable(p.id())));
+                }
+            }
+        }
+        Poly zero = left.top().times(right.bottom()).minus(right.top().times(left.bottom()));
+        if (!zero.isZero()) {
+            sides.putAll(left.sides());
+            sides.putAll(right.sides());
+            Set<Integer> from = new TreeSet<>(about);
+            from.addAll(zero.variables());
+            out.add(new Line(zero, sides, about, from));
+        }
+    }
+
+    /** Whether it is a number other than zero, or was said not to be zero. */
+    private boolean isNeverZero(Value v) {
+        return v.isNumber() ? !v.top().isZero() : notZero.stream().anyMatch(p -> p.scale(p.whole()).equals(v.top().scale(v.top().whole()))
+                || p.scale(p.whole().negate()).equals(v.top().scale(v.top().whole())));
+    }
+
+    /** The same, but with the base of a power for that power, as one is not zero if the other is not. */
+    private Set<Poly> bases(Collection<Poly> sides) {
+        Set<Poly> out = new LinkedHashSet<>();
+        for (Poly side : sides) {
+            Poly p = side;
+            for (int id : side.variables()) {
+                while (isPower(id) && p.degree(id) > 0 && p.part(id, 0).isZero()) {
+                    p = Basis.divide(p, Poly.variable(id));
+                    Poly base = value(((Entry.Acted) ledger.entry(id)).value()).top();
+                    out.addAll(base.isNumber() ? Set.of() : bases(List.of(base)));
+                }
+            }
+            if (!p.isNumber()) {
+                out.add(p);
+            }
         }
         return out;
     }
@@ -1981,6 +2431,37 @@ public final class Ordinary {
         return ledger.entry(id) instanceof Entry.Acted ? typed(id, new HashSet<>()).text() : names.apply(id);
     }
 
+    /** What is multiplied, by name. Powers of one base that is not zero are one power. */
+    private Map<String, Integer> parts(Map<Integer, Integer> product) {
+        Map<String, Integer> out = new TreeMap<>();
+        Map<List<Poly>, List<Integer>> same = new LinkedHashMap<>();
+        for (int id : new TreeSet<>(product.keySet())) {
+            Entry.Acted a = isPower(id) && !value(((Entry.Acted) ledger.entry(id)).number()).isNumber() ? (Entry.Acted) ledger.entry(id) : null;
+            if (a != null && madeOf(a.value()) != null && isNeverZero(value(a.value()))) {
+                same.computeIfAbsent(shorter(value(a.value())).key(), _ -> new ArrayList<>()).add(id);
+            } else {
+                out.merge(name(id), product.get(id), Integer::sum);
+            }
+        }
+        for (List<Integer> ids : same.values()) {
+            if (ids.size() == 1 && product.get(ids.getFirst()) == 1) {
+                out.merge(name(ids.getFirst()), 1, Integer::sum);
+                continue;
+            }
+            Value sum = Value.of(Poly.ZERO);
+            for (int id : ids) {
+                Value e = value(((Entry.Acted) ledger.entry(id)).number());
+                sum = close(Op.ADD, sum, e.as(e.top().scale(Rational.of(product.get(id))), e.bottom()));
+            }
+            String base = typed(((Entry.Acted) ledger.entry(ids.getFirst())).value(), new HashSet<>()).in(ONE_THING);
+            Value exponent = shorter(sum);
+            if (!exponent.top().isZero()) {
+                out.merge(base + "^" + text(exponent).in(POWER), 1, Integer::sum);
+            }
+        }
+        return out;
+    }
+
     private Piece text(Poly p) {
         if (p.isNumber()) {
             return text(p.number());
@@ -1989,12 +2470,10 @@ public final class Ordinary {
         Map<String, Integer> degree = new HashMap<>();
         boolean one = false;
         for (var e : p.terms().entrySet()) {
-            Map<String, Integer> sorted = new TreeMap<>();
-            e.getKey().forEach((id, n) -> sorted.put(name(id), n));
             List<String> parts = new ArrayList<>();
-            sorted.forEach((name, n) -> parts.add(n == 1 ? name : powered(name) + "^" + n));
+            parts(e.getKey()).forEach((name, n) -> parts.add(n == 1 ? name : powered(name) + "^" + n));
             String text = String.join(" ", parts);
-            byName.put(text, e.getValue());
+            byName.merge(text, e.getValue(), Rational::plus);
             // What is not a real number counts as a number, so that it is 5 + i and not i + 5.
             degree.put(text, e.getKey().entrySet().stream().filter(v -> fixed == null || fixed.getOrDefault(v.getKey(), true))
                     .mapToInt(Map.Entry::getValue).sum());
@@ -2061,15 +2540,14 @@ public final class Ordinary {
         Map<Words.Term, String> texts = new HashMap<>();
         for (Words.Term t : order) {
             List<String> parts = new ArrayList<>();
-            Map<String, Integer> sorted = new TreeMap<>();
-            t.ordinary().forEach((id, n) -> sorted.put(name(id), n));
-            sorted.forEach((name, n) -> parts.add(n == 1 ? name : powered(name) + "^" + n));
+            parts(t.ordinary()).forEach((name, n) -> parts.add(n == 1 ? name : powered(name) + "^" + n));
             for (int k = 0; k < t.word().size();) {
                 int from = k;
                 while (k < t.word().size() && t.word().get(k).equals(t.word().get(from))) {
                     k++;
                 }
-                parts.add(name(t.word().get(from)) + (k - from == 1 ? "" : "^" + (k - from)));
+                String name = name(t.word().get(from));
+                parts.add(k - from == 1 ? name : powered(name) + "^" + (k - from));
             }
             texts.put(t, String.join(" ", parts));
         }

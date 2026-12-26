@@ -88,7 +88,7 @@ class FunctionsTest {
     @Test
     void inMacrosAndWithSlopes() {
         c.enter("f(x): x^2 + 1");
-        c.enter("$I()");
+        c.enter("$Calculus()");
         says("2 x v", "D f(x) v");
         says("x v + 1/3 x^3 v", "J f(x) v");
         says("", "$Z(a): f(a) = 5");
@@ -176,7 +176,7 @@ class FunctionsTest {
     /** The variable of the function has nothing to do with the one the area is under. */
     @Test
     void aLawAboutAnyFunction() {
-        c.enter("$I()");
+        c.enter("$Calculus()");
         c.enter("r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r");
         c.enter("u x = u, u v = 1");
         c.enter("p = 4 u J r v");

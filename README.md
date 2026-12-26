@@ -192,24 +192,24 @@ e + 1/3 e^3 + 2/15 e^5
 ## Mixing them
 
 Since a number system is only a few lines, you can use several at once. The common ones have short names: `$C()` for the complex numbers,
-`$H()` for the quaternions, `$D()` for the dual numbers, and `$S()` for the *split-complex* numbers, where `h^2 = 1` although `h` is
+`$H()` for the quaternions, `$Dual()` for the dual numbers, whose nudge is called `eps`, and `$Split()` for the *split-complex* numbers, where `h^2 = 1` although `h` is
 neither `1` nor `-1`. They are only shorthand for lines you could type yourself, and `:macros` shows them.
 
 Complex and dual numbers together give the slope of `x^3` at `i`, which is `3 i^2`, or `-3`:
 
 ```
 > $C()
-> $D()
-no ordinary value fits e, so the order of * may matter there
-> (i + e)^3
--i - 3 e
+> $Dual()
+no ordinary value fits eps, so the order of * may matter there
+> (i + eps)^3
+-i - 3 eps
 ```
 
 Multiply `i` by the split-complex `h`, and you have another square root of `-1` that is not `i`:
 
 ```
 > $C()
-> $S()
+> $Split()
 no ordinary value fits h, so the order of * may matter there
 > (i h)^2
 -1
@@ -223,13 +223,13 @@ doesn't matter between them, and you have the *dual quaternions*, which robotics
 ```
 > $H()
 no ordinary value fits i, j, k, so the order of * may matter there
-> $D()
-no ordinary value fits e, so the order of * may matter there
-> e i = i e, e j = j e
-> e k =? k e
+> $Dual()
+no ordinary value fits eps, so the order of * may matter there
+> eps i = i eps, eps j = j eps
+> eps k =? k eps
 same
-> (1 + 2 e i)(1 + 3 e j)
-1 + 2 i e + 3 j e
+> (1 + 2 eps i)(1 + 3 eps j)
+1 + 2 i eps + 3 j eps
 ```
 
 We never mentioned `k`. It is `i j`, so its answer follows. In the last line, a move along `i` and then one along `j` are multiplied, and the
@@ -330,10 +330,10 @@ same
 
 `J` undoes `D`, but `D` does not undo `J`: once you take the slope of `x^2 + 7`, the `7` is gone. That is the `+ C` of every calculus class.
 
-These lines have a short name too, `$I()`. Add something that reads a function off at `a`, and you have the area under a curve:
+These lines have a short name too, `$Calculus()`. Add something that reads a function off at `a`, and you have the area under a curve:
 
 ```
-> $I()
+> $Calculus()
 no ordinary value fits x, D, J, v, so the order of * may matter there
 > u x = a u, u v = 1
 no ordinary value fits u, so the order of * may matter there
@@ -344,7 +344,7 @@ no ordinary value fits u, so the order of * may matter there
 Now describe two functions, `s` and `c`. The slope of `s` is `c`, the slope of `c` is `-s`, and they start at `0` and at `1`:
 
 ```
-> $I()
+> $Calculus()
 no ordinary value fits x, D, J, v, so the order of * may matter there
 > D s - s D = c, D c - c D = -s
 no ordinary value fits s, c, so the order of * may matter there
@@ -375,10 +375,25 @@ yes
 
 What is above or below something is a real number, so after `i^2 = -1` you cannot say `i > 0`.
 
+The golden ratio is the number above zero whose square is one more than itself, and that is all `$Phi()` says. `$Psi()` is the one below zero:
+
+```
+> $Phi()
+> phi
+(1 + 5^(1/2))/2  ~  1.61803398874...
+> $Psi()
+> psi
+(1 - 5^(1/2))/2  ~  -0.618033988749...
+> phi + psi
+1
+> phi^10 + psi^10
+123
+```
+
 There is no pi until you ask for it:
 
 ```
-> $P()
+> $Pi()
 > pi
 pi  ~  3.14159265358...
 > pi^2/6
@@ -389,15 +404,15 @@ yes
 Rejected! Reason: pi is not 3
 ```
 
-The calculator does not know pi. `$P()` is a macro you could have typed yourself, and `:macros` shows all of it:
+The calculator does not know pi. `$Pi()` is a macro you could have typed yourself, and `:macros` shows all of it:
 
-`$P(p = pi): $I(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v`
+`$Pi(p = pi): $Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v`
 
 So `r` is `1/(1 + x^2)`, `u` reads off at `1`, and pi is four times the area under `r` from `0` to `1`. No formula in powers of `x` gives that area, so
 the calculator measures it. It does so for any such area:
 
 ```
-> $I()
+> $Calculus()
 no ordinary value fits x, D, J, v, so the order of * may matter there
 > r (1 + x) = 1, (1 + x) r = 1, r x = x r
 no ordinary value fits r, so the order of * may matter there
@@ -410,8 +425,82 @@ area  ~  0.693147180559...
 
 That is the logarithm of `2`.
 
-The `x`, `r` and `u` in `$P` are its own. After `$P()` there is a `pi` and nothing else, and you can still say `x = 2`. A macro gives you only what is in its
+The `x`, `r` and `u` in `$Pi` are its own. After `$Pi()` there is a `pi` and nothing else, and you can still say `x = 2`. A macro gives you only what is in its
 brackets.
+
+## Powers
+
+The exponent can be anything. Powers of the same thing are multiplied by adding their exponents:
+
+```
+> 2^x 2^y
+2^(x + y)
+> 2^x 3^x =? 6^x
+same
+> a^b a^c =? a^(b + c)
+same, if a is not 0
+> (a^b)^c =? a^(b c)
+not settled: they can be the same or different
+```
+
+The last one is not always so. `((-1)^2)^(1/2)` can be `1` or `-1`, depending on whether you keep the turns.
+
+With quaternions, exponents are added only if they go past each other:
+
+```
+> $H()
+no ordinary value fits i, j, k, so the order of * may matter there
+> 2^i 2^(3i) =? 2^(4i)
+same
+> 2^i 2^j =? 2^(i + j)
+not settled: they can be the same or different
+```
+
+A real power of a number above zero is above zero, and has a size:
+
+```
+> $Pi()
+> 2^pi
+2^pi  ~  8.82497782707...
+> x < 3
+> 2^x <? 8
+yes
+```
+
+If you know the power, you know the exponent:
+
+```
+> 2^x = 8
+> x
+3, if x is a real number
+```
+
+Without that there are others, which also turn.
+
+## What is left over
+
+`7 % 2` is what is left of `7` after taking away as many twos as fit. So `x % 2 = 0` says that `x` is even, and `k % 1 = 0` that `k` is a whole number:
+
+```
+> 7 % 2
+1
+> x % 6 = 4
+> x % 2
+0
+> x % 4
+2 or 0
+> k % 1 = 0
+> 1^k
+1
+> 0 < k <= 3
+> k
+3 or 2 or 1
+> k != 2
+> k
+3 or 1
+```
+
+What is left over is never below zero, so `-1 % 3` is `2`.
 
 ## What can be made from what
 
@@ -449,13 +538,13 @@ It goes by what a thing comes to, and not by how it is written. `j^2` is `-1`, a
 
 ## More than one direction
 
-A function of both `x` and `y` has a slope in each direction. So say `$I()` twice, with other names the second time, and that the two
+A function of both `x` and `y` has a slope in each direction. So say `$Calculus()` twice, with other names the second time, and that the two
 directions leave each other alone:
 
 ```
-> $I()
+> $Calculus()
 no ordinary value fits x, D, J, v, so the order of * may matter there
-> $I(y, E, K, v)
+> $Calculus(y, E, K, v)
 no ordinary value fits y, E, K, so the order of * may matter there
 > D y = y D, E x = x E, x y = y x
 > D x^2 y^3 v
@@ -472,7 +561,7 @@ equation, which describes steady heat and electric fields.
 An equation can also be about a function that nobody has named yet. This `f` is `1` plus its own integral:
 
 ```
-> $I()
+> $Calculus()
 no ordinary value fits x, D, J, v, so the order of * may matter there
 > f = v + J f
 no ordinary value fits f, so the order of * may matter there
@@ -488,9 +577,9 @@ Heat works the same way. Let `h` start as `x^2`, and let it change in time as fa
 is a polynomial in `x`, of degree less than `4`:
 
 ```
-> $I()
+> $Calculus()
 no ordinary value fits x, D, J, v, so the order of * may matter there
-> $I(t, E, K, v)
+> $Calculus(t, E, K, v)
 no ordinary value fits t, E, K, so the order of * may matter there
 > D t = t D, E x = x E, x t = t x, K x = x K, K D = D K
 > h = x^2 v + K D^2 h

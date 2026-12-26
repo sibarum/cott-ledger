@@ -30,10 +30,13 @@ public final class Calculator {
             0 < x <= 1         says what is below what, and x <? 1 asks
             2 x y              is 2*x*y, while xy is one name
             x (y + 1)          multiplies, while x(y + 1) calls a function x
+            7 % 2              is what is left over, so x % 2 = 0 says that x
+                               is even, and x % 1 = 0 that it is whole
             x = 1, y = 2       says both
             $C()               says what the macro stands for; $C(j) says it of j
             $C()?              asks whether all of that is so
-            $P()               brings in pi, and $P(q) calls it q
+            $Pi()              brings in pi, and $Pi(q) calls it q; :macros
+                               lists the others, such as $Phi()
             $K(a, b = -a): a + b = 0, a b = 1
                                makes a macro, where b is -a if left out;
                                other names in it are its own
@@ -59,9 +62,10 @@ public final class Calculator {
 
     static final List<String> BUILT_IN = List.of("$C(a = i, b = -a): a + b = 0, a b = 1",
             "$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c",
-            "$D(a = e): a^2 = 0, a != 0", "$S(a = h): a^2 = 1, a != 1, a != -1",
-            "$I(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0",
-            "$P(p = pi): $I(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v");
+            "$Dual(a = eps): a^2 = 0, a != 0", "$Split(a = h): a^2 = 1, a != 1, a != -1",
+            "$Phi(p = phi): p^2 = p + 1, p > 0", "$Psi(p = psi): p^2 = p + 1, p < 0",
+            "$Calculus(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0",
+            "$Pi(p = pi): $Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v");
 
     private final List<String> said = new ArrayList<>();
     private boolean laws = true;
@@ -82,6 +86,10 @@ public final class Calculator {
         final Readings readings = new Readings(ledger, this::name, signs);
 
         String name(int id) {
+            Optional<Ledger.Rest> rest = ledger.rests().stream().filter(r -> r.rest() == id).findFirst();
+            if (rest.isPresent()) {
+                return ordinary.nameOf(rest.get());
+            }
             return names.entrySet().stream().filter(e -> e.getValue() == id).map(Map.Entry::getKey).findFirst().orElse("#" + id);
         }
 
@@ -379,6 +387,16 @@ public final class Calculator {
             return turned.get();
         }
         Ordinary.Found all = book.ordinary.solve(x);
+        if (all.kind() == Ordinary.Kind.TERMS) {
+            Ordinary.Found number = book.above.number(x, all.values().getFirst());
+            if (number != null && number.kind() == Ordinary.Kind.TERMS) {
+                return number.toString();
+            }
+            if (number != null) {
+                String when = number.when().isEmpty() ? "" : ", if " + String.join(" and ", number.when());
+                return number.values().size() == 1 ? Readings.number(fraction(number.values().getFirst())) + when : number.toString();
+            }
+        }
         Ordinary.Found found = book.above.narrow(x, all);
         String when = found.when().isEmpty() ? "" : ", if " + String.join(" and ", found.when());
         boolean byNames = found.kind() == Ordinary.Kind.TERMS && book.readings.isPlain(x);
@@ -396,12 +414,31 @@ public final class Calculator {
             }
         }
         if (found.kind() == Ordinary.Kind.NUMBERS && found.values().size() == 1 && found.values().getFirst().matches("-?\\d+/\\d+")) {
-            String[] parts = found.values().getFirst().split("/");
-            return Readings.number(new Rational(new BigInteger(parts[0]), new BigInteger(parts[1]))) + when;
+            return Readings.number(fraction(found.values().getFirst())) + when;
         }
-        String about = found.where() == null && found.values().size() == 1 && (found.kind() == Ordinary.Kind.TERMS || found.kind() == Ordinary.Kind.ORDERED)
+        String about = found.values().size() == 1 && (found.kind() == Ordinary.Kind.TERMS || found.kind() == Ordinary.Kind.ORDERED)
                 ? book.above.about(x) : null;
+        if (found.kind() == Ordinary.Kind.TERMS && found.values().size() == 1 && found.where() == null) {
+            return alone(found.values().getFirst()) + (about == null ? "" : "  ~  " + about) + when;
+        }
         return about == null ? found.toString() : found.values().getFirst() + "  ~  " + about + when;
+    }
+
+    /** What is left over is written in brackets inside of others, but not alone. */
+    private static String alone(String text) {
+        int depth = 0;
+        for (int k = 0; k < text.length(); k++) {
+            depth += text.charAt(k) == '(' ? 1 : text.charAt(k) == ')' ? -1 : 0;
+            if (depth == 0 && k < text.length() - 1) {
+                return text;
+            }
+        }
+        return text.contains(" % ") && text.startsWith("(") ? text.substring(1, text.length() - 1) : text;
+    }
+
+    private static Rational fraction(String text) {
+        String[] parts = text.split("/");
+        return new Rational(new BigInteger(parts[0]), parts.length == 1 ? BigInteger.ONE : new BigInteger(parts[1]));
     }
 
     public static void main(String[] args) throws IOException {

@@ -96,6 +96,28 @@ final class Turns {
         return t.degree() == 1 ? write(t.size()) : ledger.power(write(t.size()), write(Rational.of(1, t.degree())));
     }
 
+    /** What a number is as the base of a power: {@code size^(1/degree)}, turned so often. Empty if that is not known here. */
+    record Base(Rational size, int degree, Rational turn) {}
+
+    Optional<Base> asBase(int id) {
+        return base(id).map(t -> new Base(t.size(), t.degree(), t.turn()));
+    }
+
+    /** The fraction that it is, if that is known here. */
+    Optional<Rational> fraction(int id) {
+        return read(id).flatMap(Turned::fraction);
+    }
+
+    /** What is left over, as a number if both are fractions. */
+    int rest(int total, int side) {
+        Optional<Rational> a = fraction(total);
+        Optional<Rational> b = fraction(side);
+        if (a.isEmpty() || b.isEmpty() || b.get().signum() <= 0) {
+            return ledger.rest(total, side);
+        }
+        return write(a.get().minus(b.get().times(new Rational(floor(a.get().over(b.get())), BigInteger.ONE))));
+    }
+
     /** Whether two entries have the same value. Empty if neither is written by turns, or one is not known here. */
     Optional<Boolean> same(int x, int y) {
         Optional<Turned> a = read(x);
@@ -231,7 +253,7 @@ final class Turns {
         return r.den().equals(BigInteger.ONE);
     }
 
-    private static BigInteger floor(Rational r) {
+    static BigInteger floor(Rational r) {
         BigInteger[] parts = r.num().divideAndRemainder(r.den());
         return parts[1].signum() < 0 ? parts[0].subtract(BigInteger.ONE) : parts[0];
     }

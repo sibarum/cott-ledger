@@ -150,7 +150,7 @@ class AboveTest {
     /** Only that the area under a square is not below zero, said of an s that nothing else is known of. */
     @Test
     void whereOrderMatters() {
-        c.enter("$I()");
+        c.enter("$Calculus()");
         c.enter("u x = u, u v = 1, s x = x s");
         c.enter("q = u J s v, u J s^2 v = 1/2");
         says("", "$K(f, u = u, J = J, v = v): 0 <= u J f^2 v");

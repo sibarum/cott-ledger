@@ -39,6 +39,10 @@ public final class Ledger {
     /** {@code low} was said to be below {@code high}, or no higher if this is not {@code strict}. Only {@link Above} reads it. */
     public record Bound(int low, int high, boolean strict) {}
 
+    /** What is left of {@code total} when {@code side} was taken from it so often ({@link #rest}). Only {@link Ordinary} and {@link Above} read it. */
+    record Rest(int total, int side, int rest) {}
+
+    private final List<Rest> rests = new ArrayList<>();
     private final List<Entry> entries = new ArrayList<>();
     private final Map<Integer, Integer> definitions = new HashMap<>();
     private final List<Equation> equations = new ArrayList<>();
@@ -131,6 +135,25 @@ public int power(int base, int exponent) {
         if (strict) {
             differ(low, high);
         }
+    }
+
+    /**
+     * What is left of {@code total} after taking {@code side} from it a whole number of times, which is at least 0 and less than {@code side}. This says that
+     * both are real numbers, and that {@code side} is above zero. {@code (total - rest)/side} is a whole number.
+     */
+    public int rest(int total, int side) {
+        int rest = unknown();
+        rests.add(new Rest(check(total), check(side), rest));
+        int zero = whole(0);
+        bound(total, total, false);
+        bound(zero, side, true);
+        bound(zero, rest, false);
+        bound(rest, side, true);
+        return rest;
+    }
+
+    public List<Rest> rests() {
+        return List.copyOf(rests);
     }
 
     public List<Bound> bounds() {

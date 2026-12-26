@@ -283,7 +283,7 @@ class CalculatorTest {
 
     @Test
     void dualNumbers() {
-        says("no ordinary value fits e" + ORDER, "$D()");
+        says("no ordinary value fits e" + ORDER, "$Dual(e)");
         says("0\ne", "e^2, e");
         says("x^3 + 3 x^2 e", "(x + e)^3");
         says("1 - e", "1/(1 + e)");
@@ -297,14 +297,30 @@ class CalculatorTest {
     }
 
     @Test
+    void goldenRatio() {
+        says("phi\npsi", "phi, psi");
+        says("", "$Phi()");
+        says("(1 + 5^(1/2))/2  ~  1.61803398874...", "phi");
+        says("same", "1/phi =? phi - 1");
+        says("", "$Psi()");
+        says("(1 - 5^(1/2))/2  ~  -0.618033988749...", "psi");
+        says("1\n-1\n123", "phi + psi, phi psi, phi^10 + psi^10");
+        says("different", "phi =? psi");
+        says("yes", "$Phi()?, $Psi()?");
+        says("", "$Phi(g)");
+        says("same", "g =? phi");
+        assertTrue(c.enter("phi = 2").startsWith(Calculator.REJECTED));
+    }
+
+    @Test
     void splitComplexNumbers() {
-        says("no ordinary value fits h" + ORDER, "$S()");
+        says("no ordinary value fits h" + ORDER, "$Split()");
         says("1\n0", "h^2, (1 + h)(1 - h)");
         says("a^2 - b^2", "(a + b h)(a - b h)");
         says("2/3 - 1/3 h", "1/(2 + h)");
         says("1/(1 + h) (not an ordinary value)", "1/(1 + h)");
         says("different", "h =? 1");
-        says("yes", "$S()?");
+        says("yes", "$Split()?");
         says("", ":clear");
         says("", "h^2 = 1");
         says("1 or -1", "h");
@@ -313,7 +329,7 @@ class CalculatorTest {
     /** {@code D} finds slopes, {@code J} undoes it from one side, and {@code v} is what does not move. */
     @Test
     void integrals() {
-        says("no ordinary value fits x, D, J, v" + ORDER, "$I()");
+        says("no ordinary value fits x, D, J, v" + ORDER, "$Calculus()");
         says("x v", "J v");
         says("1/3 x^3 v", "J x^2 v");
         says("x v + 3 x^2 v + 3 x^3 v", "J (1 + 3 x)^2 v");
@@ -332,7 +348,7 @@ class CalculatorTest {
     /** The rules stop before they get this far by themselves, but not before what was said. */
     @Test
     void whatWasSaidIsUsedHoweverLong() {
-        c.enter("$I()");
+        c.enter("$Calculus()");
         c.enter("r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r");
         c.enter("u x = u, u v = 1");
         c.enter("J x^5 v = 1/6 x^6 v");
@@ -341,7 +357,7 @@ class CalculatorTest {
 
     @Test
     void integralsOfWhatIsItsOwnSlope() {
-        c.enter("$I()");
+        c.enter("$Calculus()");
         c.enter("D y - y D = y, x y = y x, J D y = y - 1 + J D");
         says("-v + y v", "J y v");
         says("v - y v + x y v", "J x y v");
@@ -349,7 +365,7 @@ class CalculatorTest {
 
     @Test
     void integralsOfSineAndCosine() {
-        c.enter("$I()");
+        c.enter("$Calculus()");
         c.enter("D s - s D = c, D c - c D = -s, s c = c s, x s = s x, x c = c x");
         c.enter("J D s = s, J D c = c - 1 + J D");
         says("s v", "J c v");
@@ -360,7 +376,7 @@ class CalculatorTest {
     /** From 0 there is no integral of one over x: J would undo D from both sides, and v would be 0. */
     @Test
     void noIntegralOfOneOverXFromZero() {
-        c.enter("$I()");
+        c.enter("$Calculus()");
         says("no ordinary value fits x, D, J, v, r, so the laws are not used there", "x r = 1, r x = 1");
     }
 
@@ -377,8 +393,8 @@ class CalculatorTest {
 
     /** Two directions that go past each other: {@code D} and {@code J} for x, {@code E} and {@code K} for the other. */
     private void twoDirections(String y) {
-        c.enter("$I()");
-        c.enter("$I(" + y + ", E, K, v)");
+        c.enter("$Calculus()");
+        c.enter("$Calculus(" + y + ", E, K, v)");
         c.enter("D " + y + " = " + y + " D, E x = x E, x " + y + " = " + y + " x");
     }
 
@@ -414,7 +430,7 @@ class CalculatorTest {
 
     @Test
     void definedByItsOwnIntegral() {
-        c.enter("$I()");
+        c.enter("$Calculus()");
         c.enter("f = v + J f");
         says("f", "D f");
         says("-f + v + x f", "J x f");
@@ -463,7 +479,7 @@ class CalculatorTest {
         says("i j", "k");
         says("k", "i j");
         c.enter(":clear");
-        c.enter("$I()");
+        c.enter("$Calculus()");
         c.enter("f = v + J f");
         // Only f itself says what f is.
         says("f", "f");
@@ -474,7 +490,7 @@ class CalculatorTest {
 
     @Test
     void dividingByAMixture() {
-        says("no ordinary value fits e" + ORDER, "$D()");
+        says("no ordinary value fits e" + ORDER, "$Dual(e)");
         says("(x - e)/x^2", "1/(x + e)");
         says("1", "(x + e)/(x + e)");
         // What stands before e is the slope.
@@ -495,10 +511,10 @@ class CalculatorTest {
         says("(a - b i - c j - d k)/(a^2 + b^2 + c^2 + d^2)", "1/(a + b i + c j + d k)");
         says("", "x = 2");
         says("2/5 - 1/5 i", "1/(x + i)");
-        says("no ordinary value fits e" + ORDER, "$D(), e i = i e, e j = j e");
+        says("no ordinary value fits e" + ORDER, "$Dual(e), e i = i e, e j = j e");
         says("-i - j e", "1/(i + e j)");
         says("", ":clear");
-        says("no ordinary value fits h" + ORDER, "$S()");
+        says("no ordinary value fits h" + ORDER, "$Split()");
         says("(x - h)/(x^2 - 1)", "1/(x + h)");
         says("", "x = 1");
         says("1/(1 + h) (not an ordinary value)", "1/(x + h)");
@@ -509,7 +525,7 @@ class CalculatorTest {
     void whatDoesNotSimplifyStaysAsTyped() {
         c.enter("$H()");
         c.enter("i + j + k = x");
-        c.enter("$S()");
+        c.enter("$Split()");
         says("x h\n(x h)^2\nh x h - x", "x h, (x h)^2, h x h - x");
         // What it stands for is still said, and so is all that does simplify.
         says("i + j + k\n-3\n1 + i + j + k", "x, x^2, 1 + x");
@@ -604,7 +620,7 @@ class CalculatorTest {
         says("", "$Two(a, b, c = c): $Sum(a, b), $Sum(c, b, 1)");
         says("", "$Two(6, y)");
         says("3\n4", "y, c");
-        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$D(a = e): a^2 = 0, a != 0\n$S(a = h): a^2 = 1, a != 1, a != -1\n$I(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0\n$P(p = pi): $I(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v\n$Sum(s, a, b = a): a + b = s\n$Two(a, b, c = c): $Sum(a, b), $Sum(c, b, 1)", ":macros");
+        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$Dual(a = eps): a^2 = 0, a != 0\n$Split(a = h): a^2 = 1, a != 1, a != -1\n$Phi(p = phi): p^2 = p + 1, p > 0\n$Psi(p = psi): p^2 = p + 1, p < 0\n$Calculus(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0\n$Pi(p = pi): $Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v\n$Sum(s, a, b = a): a + b = s\n$Two(a, b, c = c): $Sum(a, b), $Sum(c, b, 1)", ":macros");
         says("", ":clear");
         assertTrue(c.enter("$Sum(1, 2)").startsWith("cannot read that: there is no $Sum"));
     }

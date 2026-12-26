@@ -19,7 +19,7 @@ class AreasTest {
     /** What reads off at {@code at}, and a function {@code r} with {@code r bottom = 1}. */
     private void area(String bottom, String at) {
         c.enter(":clear");
-        c.enter("$I()");
+        c.enter("$Calculus()");
         c.enter("r (" + bottom + ") = 1, (" + bottom + ") r = 1, r x = x r");
         c.enter("u x = " + at + " u, u v = 1");
     }
@@ -27,7 +27,7 @@ class AreasTest {
     @Test
     void pi() {
         says("pi", "pi");
-        says("", "$P()");
+        says("", "$Pi()");
         says("pi  ~  3.14159265358...", "pi");
         says("2 pi  ~  6.28318530717...", "2 pi");
         says("1/pi  ~  0.318309886183...", "1/pi");
@@ -46,22 +46,36 @@ class AreasTest {
     @Test
     void piGoesPastEverything() {
         c.enter("$H()");
-        says("", "$P()");
+        says("", "$Pi()");
         says("same", "pi i =? i pi");
         says("-pi^2  ~  -9.86960440108...", "(pi i)^2");
         says("i pi", "i pi");
     }
 
+    /** The more lines there are, the fewer are tried to find what is to blame, but numbers never are for the order of others. */
+    @Test
+    void numbersStayNumbersAmongManyOthers() {
+        c.enter("$H()");
+        says("", "$Phi()");
+        says("", "x > 0, y != 0");
+        says("", "$Pi()");
+        says("", "$Psi()");
+        says("(1 + 5^(1/2))/2  ~  1.61803398874...", "phi");
+        says("(1 - 5^(1/2))/2  ~  -0.618033988749...", "psi");
+        says("same", "phi i =? i phi, x i =? i x, y i =? i y");
+        says("different", "i j =? j i");
+    }
+
     @Test
     void onlyWhatIsInTheBracketsComesOut() {
-        says("", "$P(q)");
+        says("", "$Pi(q)");
         says("pi", "pi");
         says("q  ~  3.14159265358...", "q");
         says("", "x = 2, r = 3, u = 5, v = 0, J = 1, D = 1");
         says("q  ~  3.14159265358...", "q");
         says("", ":clear");
         says("", "x = 2, r = 3");
-        says("", "$P()");
+        says("", "$Pi()");
         says("2 pi  ~  6.28318530717...", "x pi");
     }
 

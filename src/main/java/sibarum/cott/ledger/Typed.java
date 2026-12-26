@@ -200,7 +200,7 @@ final class Typed {
                 i += text.startsWith("=", i + 1) ? 2 : 1;
                 i += text.startsWith("?", i) ? 1 : 0;
                 out.add(new Token(ORDER, text.substring(from, i), from));
-            } else if ("+-*/^=()?,:".indexOf(c) >= 0) {
+            } else if ("+-*/%^=()?,:".indexOf(c) >= 0) {
                 out.add(new Token(c, String.valueOf(c), from));
                 i++;
             } else {
@@ -655,6 +655,12 @@ final class Typed {
                 out = ledger.multiply(out, signed());
             } else if (take('/')) {
                 out = ledger.divide(out, signed());
+            } else if (take('%')) {
+                int side = signed();
+                if (turns.fraction(side).filter(b -> b.signum() <= 0).isPresent()) {
+                    throw new Unreadable("what is left over is only known for what is above zero, as in 7 % 2");
+                }
+                out = turns.rest(out, side);
             } else if (asksIn()) {
                 return out;
             } else if (kind() == NAME || kind() == NUMBER || kind() == '(') {

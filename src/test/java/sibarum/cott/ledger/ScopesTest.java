@@ -62,7 +62,7 @@ class ScopesTest {
 
     @Test
     void whereOrderMatters() {
-        c.enter("$I()");
+        c.enter("$Calculus()");
         says("", "F is made from x");
         says("yes", "D x - x D in F?");
         says("yes", "J D x in F?");
@@ -104,8 +104,8 @@ class ScopesTest {
     /** Two that square to zero may be so many of each other. */
     @Test
     void notNoWhereItCouldBe() {
-        c.enter("$D()");
-        c.enter("$D(f)");
+        c.enter("$Dual(e)");
+        c.enter("$Dual(f)");
         says("", "E is made from e");
         notFound("f in E?");
         assertEquals("", c.enter("f = 2e").replaceAll("no ordinary.*", ""));
