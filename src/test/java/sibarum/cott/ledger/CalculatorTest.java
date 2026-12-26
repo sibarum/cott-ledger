@@ -310,6 +310,120 @@ class CalculatorTest {
         says("1 or -1", "h");
     }
 
+    /** {@code D} finds slopes, {@code J} undoes it from one side, and {@code v} is what does not move. */
+    @Test
+    void integrals() {
+        says("no ordinary value fits x, D, J, v" + ORDER, "$I()");
+        says("x v", "J v");
+        says("1/3 x^3 v", "J x^2 v");
+        says("x v + 3 x^2 v + 3 x^3 v", "J (1 + 3 x)^2 v");
+        says("x^3 v", "D J x^3 v");
+        // What stood still is lost, so the other side is not undone.
+        says("x^2 v", "J D (x^2 + 7) v");
+        says("different", "J D =? 1");
+        // Integration by parts, which was not said.
+        says("same", "x J - J x =? J^2");
+        // Read off at a, an integral is a number.
+        c.enter("u x = a u, u v = 1");
+        says("1/3 a^3", "u J x^2 v");
+        says("same", "u J (x^3 + x) v =? a^4/4 + a^2/2");
+    }
+
+    @Test
+    void integralsOfWhatIsItsOwnSlope() {
+        c.enter("$I()");
+        c.enter("D y - y D = y, x y = y x, J D y = y - 1 + J D");
+        says("-v + y v", "J y v");
+        says("v - y v + x y v", "J x y v");
+    }
+
+    @Test
+    void integralsOfSineAndCosine() {
+        c.enter("$I()");
+        c.enter("D s - s D = c, D c - c D = -s, s c = c s, x s = s x, x c = c x");
+        c.enter("J D s = s, J D c = c - 1 + J D");
+        says("s v", "J c v");
+        says("-v + c v + x s v", "J x c v");
+        says("v", "(s^2 + c^2) v");
+    }
+
+    /** From 0 there is no integral of one over x: J would undo D from both sides, and v would be 0. */
+    @Test
+    void noIntegralOfOneOverXFromZero() {
+        c.enter("$I()");
+        says("no ordinary value fits x, D, J, v, r, so the laws are not used there", "x r = 1, r x = 1");
+    }
+
+    @Test
+    void theLogarithmStartsAtOne() {
+        c.enter("D x - x D = 1");
+        c.enter("D J = 1");
+        c.enter("J D (x - 1) = x - 1");
+        c.enter("D v = 0, v != 0");
+        c.enter("x r = 1, r x = 1, D l - l D = r, x l = l x, J D l = l");
+        says("l v", "J r v");
+        says("v - x v + x l v", "J l v");
+    }
+
+    /** Two directions that go past each other: {@code D} and {@code J} for x, {@code E} and {@code K} for the other. */
+    private void twoDirections(String y) {
+        c.enter("$I()");
+        c.enter("$I(" + y + ", E, K, v)");
+        c.enter("D " + y + " = " + y + " D, E x = x E, x " + y + " = " + y + " x");
+    }
+
+    @Test
+    void partialSlopes() {
+        twoDirections("y");
+        says("2 x y^3 v", "D x^2 y^3 v");
+        says("3 x^2 y^2 v", "E x^2 y^3 v");
+        says("6 x y^2 v", "D E x^2 y^3 v");
+        says("6 x y^2 v", "E D x^2 y^3 v");
+        // Laplace's equation.
+        says("0", "(D^2 + E^2) (x^3 - 3 x y^2) v");
+        says("4 v", "(D^2 + E^2) (x^2 + y^2) v");
+    }
+
+    @Test
+    void integralsInTwoDirections() {
+        twoDirections("y");
+        c.enter("J y = y J, K x = x K");
+        says("1/6 x^3 y^2 v", "J K x^2 y v");
+        says("1/6 x^3 y^2 v", "K J x^2 y v");
+        // Of functions that nothing is said of, this is not known.
+        says("not settled: they can be the same or different", "J K =? K J");
+    }
+
+    @Test
+    void slopesOfComplexFunctions() {
+        twoDirections("y");
+        c.enter("i^2 = -1, i x = x i, i y = y i, i D = D i, i E = E i");
+        says("0", "(D + i E) (x + i y)^3 v");
+        says("2 v", "(D + i E) (x - i y) v");
+    }
+
+    @Test
+    void definedByItsOwnIntegral() {
+        c.enter("$I()");
+        c.enter("f = v + J f");
+        says("f", "D f");
+        says("-f + v + x f", "J x f");
+        c.enter("g = v - J J g");
+        says("-g", "D^2 g");
+    }
+
+    /** What starts as x^2 and spreads as heat does. That it is a polynomial has to be said, or more than one would fit. */
+    @Test
+    void heat() {
+        twoDirections("t");
+        c.enter("K x = x K, K D = D K");
+        c.enter("h = x^2 v + K D^2 h");
+        says("same", "E h =? D^2 h");
+        says("not settled: they can be the same or different", "h =? (x^2 + 2 t) v");
+        c.enter("D^4 h = 0");
+        says("same", "h =? (x^2 + 2 t) v");
+    }
+
     @Test
     void dividingByAMixture() {
         says("no ordinary value fits e" + ORDER, "$D()");
@@ -442,7 +556,7 @@ class CalculatorTest {
         says("", "$Two(a, b): $Sum(a, b), $Sum(c, b, 1)");
         says("", "$Two(6, y)");
         says("3\n4", "y, c");
-        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$D(a = e): a^2 = 0, a != 0\n$S(a = h): a^2 = 1, a != 1, a != -1\n$Sum(s, a, b = a): a + b = s\n$Two(a, b): $Sum(a, b), $Sum(c, b, 1)", ":macros");
+        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$D(a = e): a^2 = 0, a != 0\n$S(a = h): a^2 = 1, a != 1, a != -1\n$I(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0\n$Sum(s, a, b = a): a + b = s\n$Two(a, b): $Sum(a, b), $Sum(c, b, 1)", ":macros");
         says("", ":clear");
         assertTrue(c.enter("$Sum(1, 2)").startsWith("cannot read that: there is no $Sum"));
     }

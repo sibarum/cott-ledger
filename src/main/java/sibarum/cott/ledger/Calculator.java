@@ -41,7 +41,8 @@ public final class Calculator {
 
     static final List<String> BUILT_IN = List.of("$C(a = i, b = -a): a + b = 0, a b = 1",
             "$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c",
-            "$D(a = e): a^2 = 0, a != 0", "$S(a = h): a^2 = 1, a != 1, a != -1");
+            "$D(a = e): a^2 = 0, a != 0", "$S(a = h): a^2 = 1, a != 1, a != -1",
+            "$I(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0");
 
     private final List<String> said = new ArrayList<>();
     private boolean laws = true;

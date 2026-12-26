@@ -18,8 +18,8 @@ Any decent math program can do this, and many can do far more. What is interesti
 calculator says how to multiply two complex numbers, or how to divide them. It knows whole numbers, the ordinary laws of
 algebra, and how to work out what follows from the things you tell it. The first line was all it needed.
 
-The same goes for everything below: quaternions, derivatives, Taylor series. None of them is a feature. Each is a line
-or two that you type.
+The same goes for everything below: quaternions, derivatives, Taylor series, integrals. None of them is a feature. Each is a few
+lines that you type.
 
 *Every box on this page is a real session, and each one starts from nothing. A line with `=` tells the calculator something.
 A line without one asks. A space means multiply.*
@@ -239,6 +239,116 @@ And if what you say cannot be true, it tells you:
 nothing fits, so this was left out: with what was said before, the lines make -1 and 1 one
 ```
 
+## Integrals, by undoing
+
+That last `D` finds slopes. Integrating is the way back, so say that something undoes it:
+
+```
+> D x - x D = 1
+no ordinary value fits D, x, so the order of * may matter there
+> D J = 1
+no ordinary value fits J, so the order of * may matter there
+> J D x = x
+> D v = 0, v != 0
+no ordinary value fits v, so the order of * may matter there
+> J x^2 v
+1/3 x^3 v
+> x J - J x =? J^2
+same
+```
+
+`J` integrates. The third line says that it starts from where `x` is `0`, and `v` is the function that is `1` everywhere, so `x^2 v` is
+`x^2` as a function. The integral of `x^2` is `x^3/3`, as it should be. The last answer is *integration by parts*, which we never mentioned.
+
+`J` undoes `D`, but `D` does not undo `J`: once you take the slope of `x^2 + 7`, the `7` is gone. That is the `+ C` of every calculus class.
+
+These lines have a short name too, `$I()`. Add something that reads a function off at `a`, and you have the area under a curve:
+
+```
+> $I()
+no ordinary value fits x, D, J, v, so the order of * may matter there
+> u x = a u, u v = 1
+no ordinary value fits u, so the order of * may matter there
+> u J x^2 v
+1/3 a^3
+```
+
+Now describe two functions, `s` and `c`. The slope of `s` is `c`, the slope of `c` is `-s`, and they start at `0` and at `1`:
+
+```
+> $I()
+no ordinary value fits x, D, J, v, so the order of * may matter there
+> D s - s D = c, D c - c D = -s
+no ordinary value fits s, c, so the order of * may matter there
+> s c = c s, x s = s x, x c = c x
+> J D s = s, J D c = c - 1 + J D
+> J x c v
+-v + c v + x s v
+> (s^2 + c^2) v
+v
+```
+
+Those are sine and cosine. The first answer is the integral of `x cos x`. The second says that `s^2 + c^2` is `1`, which is Pythagoras again.
+
+## More than one direction
+
+A function of both `x` and `y` has a slope in each direction. So say `$I()` twice, with other names the second time, and that the two
+directions leave each other alone:
+
+```
+> $I()
+no ordinary value fits x, D, J, v, so the order of * may matter there
+> $I(y, E, K, v)
+no ordinary value fits y, E, K, so the order of * may matter there
+> D y = y D, E x = x E, x y = y x
+> D x^2 y^3 v
+2 x y^3 v
+> E x^2 y^3 v
+3 x^2 y^2 v
+> (D^2 + E^2) (x^3 - 3 x y^2) v
+0
+```
+
+`D` is the slope along `x` and `E` the slope along `y`: these are *partial derivatives*. The last answer says that `x^3 - 3 x y^2` solves Laplace's
+equation, which describes steady heat and electric fields.
+
+An equation can also be about a function that nobody has named yet. This `f` is `1` plus its own integral:
+
+```
+> $I()
+no ordinary value fits x, D, J, v, so the order of * may matter there
+> f = v + J f
+no ordinary value fits f, so the order of * may matter there
+> D f
+f
+> J x f
+-f + v + x f
+```
+
+It is its own slope and starts at `1`, so `f` is the exponential function, `e^x`.
+
+Heat works the same way. Let `h` start as `x^2`, and let it change in time as fast as it bends in space. The last thing we say is that `h`
+is a polynomial in `x`, of degree less than `4`:
+
+```
+> $I()
+no ordinary value fits x, D, J, v, so the order of * may matter there
+> $I(t, E, K, v)
+no ordinary value fits t, E, K, so the order of * may matter there
+> D t = t D, E x = x E, x t = t x, K x = x K, K D = D K
+> h = x^2 v + K D^2 h
+no ordinary value fits h, so the order of * may matter there
+> E h =? D^2 h
+same
+> h =? (x^2 + 2 t) v
+not settled: they can be the same or different
+> D^4 h = 0
+> h =? (x^2 + 2 t) v
+same
+```
+
+Before that last hint it would not say that `h` is `x^2 + 2t`, and it was right not to: what it had been told did not rule out others.
+
 ## So what does it know?
 
 It would be too much to say that it knows nothing. It was given:
@@ -248,14 +358,15 @@ It would be too much to say that it knows nothing. It was given:
 * general methods for working out what a set of equations implies;
 * a habit of doubt: a law is used only where nothing shows that it fails, and when no ordinary numbers fit, it gives up as little as it can.
 
-It was not given a multiplication table for complex numbers or quaternions, a rule for derivatives, or a formula for Taylor series. Those
-are in the relationships themselves. That may be the best reason to play with it: you can see how little you have to say
+It was not given a multiplication table for complex numbers or quaternions, a rule for derivatives or integrals, or a formula for
+Taylor series. Those are in the relationships themselves. That may be the best reason to play with it: you can see how little you have to say
 before a whole number system appears.
 
 There are limits, and you will meet them:
 
 * Series stop at the seventh power when you divide by something with `e` in it. Past that it says `not settled`.
-* It has no sine, logarithm or other such functions. It works with `+`, `-`, `*`, `/` and powers.
+* It has no sine, logarithm or other such functions, only what you tell it about them. It works with `+`, `-`, `*`, `/` and powers.
+* It integrates only with functions that you have described. It will not find you a new one.
 * Grouping always holds in these systems, so the octonions, where it doesn't, are out of reach.
 * When it can't work something out, it says so. Its answers are checked by many tests, but the method behind them has not been
   proved correct.

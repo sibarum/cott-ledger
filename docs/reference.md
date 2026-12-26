@@ -214,6 +214,17 @@ no ordinary value fits w, so the laws are not used there
   `$H(a = i, b = j, c = k)` is built in too, and says `a^2 = -1, b^2 = -1, a b = c, b a = -c`: the quaternions. `$D(a = e)` says `a^2 = 0, a != 0`, the dual
   numbers, and `$S(a = h)` says `a^2 = 1, a != 1, a != -1`, the split-complex numbers.
 
+  `$I(x = x, D = D, J = J, v = v)` says `D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0`: `D` finds slopes, `J` integrates from where `x` is `0`,
+  and `v` is the function that is `1` everywhere, so `x^2 v` is `x^2` as a function. `J x^2 v` is `1/3 x^3 v`. `J` undoes `D` from one side only:
+  `J D` is not `1`, and `1 - J D` reads off what stands at the start. `x J - J x = J^2`, integration by parts, follows. After `u x = a u, u v = 1`, `u` reads
+  off at `a`, and `u J x^2 v` is `1/3 a^3`. Any other function has to be described by lines: its slope, that it commutes with `x`, and where it starts.
+  No function is found that the lines do not name. `x r = 1, r x = 1` does not fit with `$I()`, since `1/x` has no integral from `0`. To start at `1`,
+  type the lines with `J D (x - 1) = x - 1` instead.
+
+  For a second direction, say `$I(y, E, K, v)` too, and `D y = y D, E x = x E, x y = y x`. `D` and `E` are then partial slopes. An unknown may be
+  defined by its own integral: after `f = v + J f`, `D f` is `f`. An unknown that is found this way is still shown by its name, so ask with `=?` whether
+  it is some formula. `J K =? K J` is not settled, though both orders agree on `x^2 y v` once `J y = y J, K x = x K` is said.
+
   `$C()?` asks whether all that the macro says is so.
 
   Typing a line like that makes a macro. What it is called with are expressions. A parameter left out is its default, which may mention those
@@ -334,6 +345,7 @@ no ordinary value fits w, so the laws are not used there
 | random expressions in those, with divisions | agree with quaternions worked out by their four parts |
 | `i * j = k` and `j * i = -k` alone, ordinary | `k` is `0`, since numbers do fit |
 | `p * q - q * p = 1`, ordinary | `p^2 * q` is `q * p^2 + 2 * p` |
+| `D * x - x * D = 1`, `D * J = 1` and `J * D * x = x`, ordinary | `x * J - J * x` is `J^2`: integration by parts |
 | `1/(1 + a)` where `a^2 = 1` but `a` is not a number, ordinary | new, since `(1 + a) * (1 - a)` is `0` |
 | `e^2 = 0` and `e` differs from `0`, ordinary | `1/(1 + e)` is `1 - e`, and `1/e` is new |
 | `h^2 = 1` and `h` differs from `1` and `-1`, ordinary | `(1 + h) * (1 - h)` is `0`, and `1/(1 + h)` is new |
