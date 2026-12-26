@@ -127,11 +127,13 @@ all good entries.
 
   Not ordinary are what completes a side of zero, an unknown that no ordinary value fits, and what is made from those, unless the lines bring
   it back: `1/0` is not, and `1/0 * 0` is `1`. An answer that divided by something that may be zero says so: `x/x` is `1` if `x` is not `0`.
+  Where the answer still shows what it divides by, as `1/(x + 1)` does, nothing more is said of that.
   If a later line makes it `0`, the answer is worked out again without that law.
 
   Where no ordinary value fits, less is given up first: only that order does not matter, and that a product is zero only if one of its sides is.
   So after `i^2 = -1`, `j^2 = -1`, `i * j = k` and `j * i = -k`, which no numbers fit, `j * k` is `i` and `1/(1 + i)` is
-  `1/2 - 1/2 * i`. Ordinary values go past these as before, so `x * i` is `i * x`. Only if that does not fit either, as for `x = x + 1`, is nothing
+  `1/2 - 1/2 * i`. Ordinary values go past these as before, so `x * i` is `i * x`. An answer is multiplied out only if something that was said
+  can be used on it, and otherwise stays as written if that is shorter. Only if that does not fit either, as for `x = x + 1`, is nothing
   left but the lines. What the lines make is then worked out as rules for words (`Words`, `Rules`).
 
   `differ` can rule out the last number that would fit. `e^2 = 0` makes `e` zero, but if `e` is also said to differ from `0`, no number is left, and
@@ -334,7 +336,7 @@ no ordinary value fits w, so the laws are not used there
 | `e^2 = 0` and `e` differs from `0`, ordinary | `1/(1 + e)` is `1 - e`, and `1/e` is new |
 | `h^2 = 1` and `h` differs from `1` and `-1`, ordinary | `(1 + h) * (1 - h)` is `0`, and `1/(1 + h)` is new |
 | random expressions in either, with divisions | agree with such numbers worked out by their two parts |
-| `1/(x + e)` and `1/(x + i)`, with `i` of the quaternions, ordinary | `(x - e)/x^2` if `x` is not `0`, and `(x - i)/(x^2 + 1)` if `x^2 + 1` is not |
+| `1/(x + e)` and `1/(x + i)`, with `i` of the quaternions, ordinary | `(x - e)/x^2`, and `(x - i)/(x^2 + 1)` |
 | one over random mixtures of ordinary unknowns and `e`, `h` or `i` | agrees with the known formulas |
 | `x * y` differs from `y * x`, ordinary | order matters for `x` and `y`, and grouping still holds |
 | exchanging the sides of any pair | no answer changes before a measurement (`SwapTest`, on random ledgers) |

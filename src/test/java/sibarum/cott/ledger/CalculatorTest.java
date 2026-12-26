@@ -53,7 +53,7 @@ class CalculatorTest {
         says("", "x + y = z");
         says("z - y", "x");
         says("", "a b = z");
-        says("z/b, if b is not 0", "a");
+        says("z/b", "a");
         says("", "p^2 = q");
         says("p, where p^2 = q", "p");
     }
@@ -62,6 +62,14 @@ class CalculatorTest {
     void conditionsAreInTheNamesTyped() {
         says("", "x + y = z");
         says("1, if x is not 0", "x/x");
+        // What the answer still divides by can be seen.
+        says("p/q", "2 p/(2 q)");
+        says("p/q, if r is not 0", "(p r)/(q r)");
+        says("p/(p + 1), if p is not 0", "p^2/(p^2 + p)");
+        says("same, if p is not 0", "(p + 1)/p =? 1 + 1/p");
+        says("different, if p is not 0", "1/p =? 1/p + 1");
+        says("different, if p is not 0", "1/p =? 0");
+        says("not settled: they can be the same or different", "1/p =? 1");
         says("1", "(1/x) x");
         says("same, if x is not 0", "x (1/x) =? 1");
     }
@@ -305,12 +313,12 @@ class CalculatorTest {
     @Test
     void dividingByAMixture() {
         says("no ordinary value fits e" + ORDER, "$D()");
-        says("(x - e)/x^2, if x is not 0", "1/(x + e)");
+        says("(x - e)/x^2", "1/(x + e)");
         says("1", "(x + e)/(x + e)");
         // What stands before e is the slope.
         says("same, if x^2 + 1 is not 0", "(x + e)^3/(1 + (x + e)^2) =? x^3/(1 + x^2) + e (3x^2 + x^4)/(1 + x^2)^2");
         says("no ordinary value fits f" + ORDER, "f = 1/(x + e)");
-        says("(x - e)/x^2, if x is not 0", "f");
+        says("(x - e)/x^2", "f");
         says("1 + e", "1 + e");
         // Only what divides is new, and not what it divides by.
         says("no ordinary value fits g, so the laws are not used there", "g = 1/e");
@@ -321,17 +329,32 @@ class CalculatorTest {
         says("1/(0 + e) (not an ordinary value)", "1/(x + e)");
         says("", ":clear");
         says("no ordinary value fits i, j, k" + ORDER, "$H()");
-        says("(x - i)/(x^2 + 1), if x^2 + 1 is not 0", "1/(x + i)");
-        says("(a - b i - c j - d k)/(a^2 + b^2 + c^2 + d^2), if a^2 + b^2 + c^2 + d^2 is not 0", "1/(a + b i + c j + d k)");
+        says("(x - i)/(x^2 + 1)", "1/(x + i)");
+        says("(a - b i - c j - d k)/(a^2 + b^2 + c^2 + d^2)", "1/(a + b i + c j + d k)");
         says("", "x = 2");
         says("2/5 - 1/5 i", "1/(x + i)");
         says("no ordinary value fits e" + ORDER, "$D(), e i = i e, e j = j e");
         says("-i - j e", "1/(i + e j)");
         says("", ":clear");
         says("no ordinary value fits h" + ORDER, "$S()");
-        says("(x - h)/(x^2 - 1), if x^2 - 1 is not 0", "1/(x + h)");
+        says("(x - h)/(x^2 - 1)", "1/(x + h)");
         says("", "x = 1");
         says("1/(1 + h) (not an ordinary value)", "1/(x + h)");
+    }
+
+    /** Multiplying out is worth it only where something that was said makes use of it. */
+    @Test
+    void whatDoesNotSimplifyStaysAsTyped() {
+        c.enter("$H()");
+        c.enter("i + j + k = x");
+        c.enter("$S()");
+        says("x h\n(x h)^2\nh x h - x", "x h, (x h)^2, h x h - x");
+        // What it stands for is still said, and so is all that does simplify.
+        says("i + j + k\n-3\n1 + i + j + k", "x, x^2, 1 + x");
+        says(c.enter("i j + i k - 1"), "i x");
+        says("not settled: they can be the same or different", "(x h)^2 =? -3");
+        c.enter("i h = h i, j h = h j");
+        says("-3", "(x h)^2");
     }
 
     @Test

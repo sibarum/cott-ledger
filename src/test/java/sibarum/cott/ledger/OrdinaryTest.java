@@ -84,7 +84,7 @@ class OrdinaryTest {
         int p = unknown("p");
         int q = unknown("q");
         l.equate(l.multiply(p, q), z);
-        assertEquals(List.of("q is not 0"), reading.read(p).when());
+        reads("z/q", p);
     }
 
     @Test

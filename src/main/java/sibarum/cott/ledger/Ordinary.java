@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntFunction;
+import java.util.regex.Pattern;
 
 /**
  * The reading in which laws belong to values. A value is <em>ordinary</em> until something shows that it is not, and the laws of arithmetic are
@@ -59,7 +60,7 @@ public final class Ordinary {
 
     /**
      * What was found: {@code values}, any of which it can be, {@code where} that is all that is known of it, and only {@code when} these are
-     * so.
+     * so. What a value shows it is divided by is not among those, as {@code 1/x} says by itself what {@code x} may not be.
      */
     public record Found(Kind kind, List<String> values, String where, List<String> when) {
 
@@ -164,6 +165,9 @@ public final class Ordinary {
 
     static final String NOT_DIFFERENT = "two things that were said to differ are the same";
 
+    /** Names and numbers in a text. */
+    private static final Pattern NAMES = Pattern.compile("[\\p{L}_#0-9]+");
+
     private static final Set<Boolean> EITHER = Set.of(true, false);
     private static final int MAX_NUMBER_POWER = 4096;
     private static final int MAX_ROOT = 64;
@@ -265,13 +269,14 @@ public final class Ordinary {
             return undecided(x) || undecided(y) ? Answer.of(EITHER) : Answer.of(Set.of(false));
         }
         try {
-            List<Poly> left = left(sides(List.of(a, b)));
+            Collection<Poly> sides = sides(List.of(a, b));
+            List<Poly> left = left(sides);
             if (clashes(left)) {
                 return Answer.unsettled(EITHER, "what it divides by cannot all be other than 0");
             }
             Poly apart = a.top().times(b.bottom()).minus(b.top().times(a.bottom()));
             return Basis.vanishes(apart, left) ? Answer.of(Set.of(true))
-                    : never(apart, left) ? Answer.of(Set.of(false)) : Answer.of(EITHER);
+                    : never(apart, left, sides) ? Answer.of(Set.of(false)) : Answer.of(EITHER);
         } catch (Algebra.TooLarge e) {
             return Answer.unsettled(EITHER, e.getMessage());
         }
@@ -288,7 +293,7 @@ public final class Ordinary {
             values.add(value(id) != null ? value(id) : new Value(Poly.ZERO, Poly.ONE, sides(mixed(id)), Set.of()));
         }
         try {
-            return ids.length > 1 && find(ids[0]) == find(ids[1]) ? List.of() : conditions(sides(values));
+            return ids.length > 1 && find(ids[0]) == find(ids[1]) ? List.of() : conditions(sides(values), Poly.ONE);
         } catch (Algebra.TooLarge e) {
             return List.of();
         }
@@ -351,11 +356,42 @@ public final class Ordinary {
     }
 
     private Found readMixed(int x, Mixed m) {
-        Words out = rules(m.words()).reduce(m.words());
-        String text = fraction(out).text();
+        Rules all = rules(m.words());
+        Words out = all.reduce(m.words());
+        Rules.Over over = fraction(out);
+        String text = text(over).text();
         String typed = typed(x, new HashSet<>()).text();
-        return out.equals(m.words()) && size(typed) <= size(text) && !undoes(x, new HashSet<>()) ? found(Kind.ORDERED, typed)
-                : new Found(Kind.ORDERED, List.of(text), null, conditions(sides(m).values()));
+        boolean undoes = undoes(x, new HashSet<>());
+        if (!undoes && size(typed, x, all) < size(text) && out.equals(multiplied(m.words(), all))) {
+            // Multiplying it out made it longer, and nothing that was said made it shorter.
+            return new Found(Kind.ORDERED, List.of(typed), null, conditions(sides(m).values(), over.bottom()));
+        }
+        return out.equals(m.words()) && size(typed) <= size(text) && !undoes ? found(Kind.ORDERED, typed)
+                : new Found(Kind.ORDERED, List.of(text), null, conditions(sides(m).values(), over.bottom()));
+    }
+
+    /** Every letter put as what it stands for, and multiplied out, with nothing else that was said. */
+    private static Words multiplied(Words w, Rules all) {
+        Words out = Words.ZERO;
+        for (var t : w.terms().entrySet()) {
+            Words product = new Words(Map.of(new Words.Term(t.getKey().ordinary(), List.of()), t.getValue()));
+            for (int letter : t.getKey().word()) {
+                product = product.times(all.reduce(Words.letter(letter)));
+            }
+            out = out.plus(product);
+        }
+        return out;
+    }
+
+    /** How many names and numbers a typed text would have with every unknown in it put as what it stands for. */
+    private long size(String typed, int x, Rules all) {
+        Map<String, Long> sizes = new HashMap<>();
+        for (int id : unknowns(x)) {
+            if (value(id) == null && mixed(id) != null) {
+                sizes.put(name(id), size(text(all.reduce(Words.letter(id))).text()));
+            }
+        }
+        return NAMES.matcher(typed).results().mapToLong(n -> sizes.getOrDefault(n.group(), 1L)).sum();
     }
 
     /** What was divided by to get this, and to say what the unknowns in it are. */
@@ -399,8 +435,7 @@ public final class Ordinary {
         }
         Value raw = shorter(v);
         List<List<Integer>> asked = order(x, raw, left);
-        List<String> when = conditions(sides);
-        Optional<Found> numbers = numbers(raw, left, when, x);
+        Optional<Found> numbers = numbers(raw, left, conditions(sides, Poly.ONE), x);
         if (numbers.isPresent() && numbers.get().kind() == Kind.NUMBERS) {
             return numbers.get();
         }
@@ -421,19 +456,18 @@ public final class Ordinary {
                 String typed = typed(x, new HashSet<>()).text();
                 String text = text(raw).text();
                 boolean other = ledger.entry(x) instanceof Entry.Unknown && alone != null && alone != x;
-                return !other && size(typed) <= size(text) ? found(Kind.TERMS, typed) : new Found(Kind.TERMS, List.of(text), null, when);
+                return !other && size(typed) <= size(text) ? found(Kind.TERMS, typed) : new Found(Kind.TERMS, List.of(text), null, conditions(sides, raw.bottom()));
             }
             if (least.degree(alone) == 1) {
                 Poly front = least.part(alone, 1);
-                List<Poly> all = new ArrayList<>(sides);
-                all.add(front);
+                sides = new ArrayList<>(sides);
+                sides.add(front);
                 out = shorter(v.as(least.part(alone, 0).scale(Rational.of(-1)), front));
-                when = conditions(all);
             } else {
                 where = equation(least, alone, name(alone));
             }
         }
-        return new Found(Kind.TERMS, List.of(text(out).text()), where, when);
+        return new Found(Kind.TERMS, List.of(text(out).text()), where, conditions(sides, out.bottom()));
     }
 
     /**
@@ -635,15 +669,19 @@ public final class Ordinary {
 
     /** Whether {@code p} is zero nowhere that these are and nothing is that was said not to be. */
     private boolean never(Poly p, List<Poly> zero) {
+        return never(p, zero, List.of());
+    }
+
+    /** The same, where none of {@code sides} is zero either. */
+    private boolean never(Poly p, List<Poly> zero, Collection<Poly> sides) {
         if (p.isNumber() || Basis.never(p, zero)) {
             return !p.isZero();
         }
-        if (notZero.isEmpty()) {
-            return false;
-        }
         List<Poly> with = new ArrayList<>(zero);
         with.add(p);
-        for (Poly d : notZero) {
+        List<Poly> not = new ArrayList<>(notZero);
+        not.addAll(sides);
+        for (Poly d : not) {
             with = Basis.without(with, d);
         }
         return clashes(with);
@@ -653,7 +691,8 @@ public final class Ordinary {
         return zero.size() == 1 && zero.getFirst().isNumber();
     }
 
-    private List<String> conditions(Collection<Poly> sides) {
+    /** What has to be so for none of these to be zero, but for what can be seen from {@code shown}, which stands below in the answer. */
+    private List<String> conditions(Collection<Poly> sides, Poly shown) {
         Set<String> out = new LinkedHashSet<>();
         Basis basis = new Basis(zero);
         Set<Poly> seen = new HashSet<>();
@@ -674,15 +713,24 @@ public final class Ordinary {
                 while (p.part(id, 0).isZero()) {
                     p = Basis.divide(p, Poly.variable(id));
                 }
-                out.add(text(Poly.variable(id)).text() + " is not 0");
+                if (!shows(shown, Poly.variable(id))) {
+                    out.add(text(Poly.variable(id)).text() + " is not 0");
+                }
             }
-            if (!p.isNumber()) {
+            if (!p.isNumber() && !shows(shown, p)) {
                 p = once(p);
                 Words sign = Words.of(p);
                 out.add(text(p.scale(sign.terms().get(sign.lead()).signum() < 0 ? p.whole().negate() : p.whole())).text() + " is not 0");
             }
         }
         return List.copyOf(out);
+    }
+
+    /** Whether {@code shown} is zero wherever {@code p} is. */
+    private boolean shows(Poly shown, Poly p) {
+        List<Poly> with = new ArrayList<>(zero);
+        with.add(p);
+        return !shown.isNumber() && Basis.vanishes(shown, with);
     }
 
     /** With everything that goes into it more than once only once, as that is zero in the same places. */
@@ -1801,7 +1849,7 @@ public final class Ordinary {
     }
 
     /** All over one ordinary value, if anything in it is over one. */
-    private Piece fraction(Words w) {
+    private Rules.Over fraction(Words w) {
         Words top = w;
         Poly bottom = Poly.ONE;
         for (var u : List.copyOf(under.entrySet())) {
@@ -1820,12 +1868,12 @@ public final class Ordinary {
             top = next;
             bottom = bottom.times(u.getKey().power(most));
         }
-        if (bottom.isNumber()) {
-            return text(w);
-        }
-        Rules.Over out = Rules.lowest(rules(top).reduce(top), bottom);
-        return out.bottom().equals(Poly.ONE) ? text(out.top())
-                : new Piece(text(out.top()).in(PRODUCT) + "/" + text(out.bottom()).in(POWER), PRODUCT);
+        return bottom.isNumber() ? new Rules.Over(w, Poly.ONE) : Rules.lowest(rules(top).reduce(top), bottom);
+    }
+
+    private Piece text(Rules.Over v) {
+        return v.bottom().equals(Poly.ONE) ? text(v.top())
+                : new Piece(text(v.top()).in(PRODUCT) + "/" + text(v.bottom()).in(POWER), PRODUCT);
     }
 
     /** Numbers first, then by how long the words are. */
@@ -1897,7 +1945,7 @@ public final class Ordinary {
 
     /** How many names and numbers there are in it. */
     private static long size(String text) {
-        return java.util.regex.Pattern.compile("[\\p{L}_#0-9]+").matcher(text).results().count();
+        return NAMES.matcher(text).results().count();
     }
 
     /** The entry as written, with a number wherever one is known. */
