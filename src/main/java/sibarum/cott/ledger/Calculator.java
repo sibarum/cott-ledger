@@ -33,8 +33,10 @@ public final class Calculator {
             x = 1, y = 2       says both
             $C()               says what the macro stands for; $C(j) says it of j
             $C()?              asks whether all of that is so
-            $P(a, b = -a): a + b = 0, a b = 1
-                               makes a macro, where b is -a if left out
+            $P()               brings in pi, and $P(q) calls it q
+            $K(a, b = -a): a + b = 0, a b = 1
+                               makes a macro, where b is -a if left out;
+                               other names in it are its own
 
             f(x, y): x^2 + y   makes a function, and f(3, 4) is then 13
             h(g): g(3)         takes a function, as in h(f)
@@ -52,10 +54,14 @@ public final class Calculator {
             :nolaws            uses no laws, only the lines as written; again to go back
             :quit              leaves""";
 
+    /** Before the reason why a line that says something was not taken. */
+    static final String REJECTED = "Rejected! Reason: ";
+
     static final List<String> BUILT_IN = List.of("$C(a = i, b = -a): a + b = 0, a b = 1",
             "$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c",
             "$D(a = e): a^2 = 0, a != 0", "$S(a = h): a^2 = 1, a != 1, a != -1",
-            "$I(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0");
+            "$I(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0",
+            "$P(p = pi): $I(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v");
 
     private final List<String> said = new ArrayList<>();
     private boolean laws = true;
@@ -107,7 +113,8 @@ public final class Calculator {
         Set<String> notOrdinary(Ordinary.Kind kind) {
             Set<String> out = new LinkedHashSet<>();
             names.forEach((name, id) -> {
-                if (ordinary.read(id).kind() == kind) {
+                // A name that is a macro's own is not known outside it.
+                if (!name.startsWith("$") && ordinary.read(id).kind() == kind) {
                     out.add(name);
                 }
             });
@@ -211,7 +218,7 @@ public final class Calculator {
             clash = book.above.clash();
         }
         if (clash != null) {
-            return "nothing fits, so this was left out: with what was said before, " + clash;
+            return REJECTED + reason(line, clash);
         }
         said.add(line);
         if (!laws) {
@@ -229,6 +236,55 @@ public final class Calculator {
             out.add("no ordinary value fits " + String.join(", ", isNew) + ", so the laws are not used there");
         }
         return String.join("\n", out);
+    }
+
+    /** What is wrong with a line that does not fit: the first thing in it that is not so by what was said before, if there is one. */
+    private String reason(String line, String clash) {
+        Book before = book();
+        for (Typed.Item item : before.read(line).items()) {
+            for (int k = 1; k < item.sides().size() && laws; k++) {
+                Typed.Sign sign = item.signs().get(k - 1);
+                if (sign == Typed.Sign.SAME && clash.endsWith("the same") || !isWrong(before, item.sides().get(k - 1), item.sides().get(k), sign)) {
+                    continue;
+                }
+                String a = item.texts().get(k - 1);
+                String b = item.texts().get(k);
+                return switch (sign) {
+                    case SAME -> a + " is not " + b;
+                    case DIFFERS -> a + " and " + b + " are the same";
+                    case BELOW -> a + " is not below " + b + toAsk(a, "<?", b);
+                    case AT_MOST -> a + " is not at most " + b + toAsk(a, "<=?", b);
+                    case ABOVE -> a + " is not above " + b + toAsk(a, ">?", b);
+                    case AT_LEAST -> a + " is not at least " + b + toAsk(a, ">=?", b);
+                };
+            }
+        }
+        return clash;
+    }
+
+    private static String toAsk(String a, String sign, String b) {
+        return " (to ask, write " + a + " " + sign + " " + b + ")";
+    }
+
+    /** Whether this is certainly not so, with no condition. */
+    private static boolean isWrong(Book book, int a, int b, Typed.Sign sign) {
+        if (!book.ordinary.when(a, b).isEmpty()) {
+            return false;
+        }
+        Answer<Boolean> is;
+        if (sign.isUp() || sign.isDown()) {
+            Above.Told told = book.above.isBelow(sign.isUp() ? a : b, sign.isUp() ? b : a, sign.isStrict());
+            is = told.real().isEmpty() ? told.answer() : Answer.of(Set.of(true, false));
+            return is.isSettled() && is.possible().contains(false);
+        }
+        is = same(book, a, b);
+        return is.isSettled() && is.possible().contains(sign != Typed.Sign.SAME);
+    }
+
+    /** Whether two entries are the same by the laws. */
+    private static Answer<Boolean> same(Book book, int a, int b) {
+        Answer<Boolean> same = book.turns.same(a, b).map(s -> Answer.of(Set.of(s))).orElseGet(() -> book.ordinary.same(a, b));
+        return same.unsettled() == null && same.possible().size() == 2 ? book.above.same(a, b) : same;
     }
 
     private String ask(Book book, Typed.Line typed) {
@@ -268,11 +324,7 @@ public final class Calculator {
                 when.addAll(only);
                 continue;
             }
-            Answer<Boolean> same = laws ? book.turns.same(a, b).map(s -> Answer.of(Set.of(s))).orElseGet(() -> book.ordinary.same(a, b))
-                    : book.noLaws.same(a, b);
-            if (laws && same.unsettled() == null && same.possible().size() == 2) {
-                same = book.above.same(a, b);
-            }
+            Answer<Boolean> same = laws ? same(book, a, b) : book.noLaws.same(a, b);
             if (same.nothingFits()) {
                 return "nothing fits";
             }
@@ -347,7 +399,9 @@ public final class Calculator {
             String[] parts = found.values().getFirst().split("/");
             return Readings.number(new Rational(new BigInteger(parts[0]), new BigInteger(parts[1]))) + when;
         }
-        return found.toString();
+        String about = found.where() == null && found.values().size() == 1 && (found.kind() == Ordinary.Kind.TERMS || found.kind() == Ordinary.Kind.ORDERED)
+                ? book.above.about(x) : null;
+        return about == null ? found.toString() : found.values().getFirst() + "  ~  " + about + when;
     }
 
     public static void main(String[] args) throws IOException {

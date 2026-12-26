@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
@@ -40,7 +41,8 @@ final class Above {
     /** What is not below zero, and not zero either if {@code strict}. */
     private record Fact(Words over, boolean strict) {}
 
-    static final String CLASH = "no real numbers fit what is above what";
+    /** Where no one line can be named. */
+    static final String CLASH = "this cannot hold together with what was said before";
 
     private static final Set<Boolean> EITHER = Set.of(true, false);
     /** Past these, products are not tried. */
@@ -60,9 +62,28 @@ final class Above {
         ordinary.isNotZero(this::isNotZero);
     }
 
+    private boolean nothingSaid() {
+        return ledger.bounds().isEmpty() && !ordinary.mayHaveAreas();
+    }
+
+    /** The decimal of an entry that is made of areas, or {@code null} if it is not. */
+    String about(int x) {
+        try {
+            Known known = new Known(x);
+            Interval is = known.of(x) == null || known.areas.isEmpty() ? null : known.areas.value(known.of(x));
+            return is == null ? null : Readings.between(end(is.low(), is), end(is.high(), is));
+        } catch (Algebra.TooLarge e) {
+            return null;
+        }
+    }
+
+    private static Rational end(BigInteger n, Interval of) {
+        return new Rational(n, BigInteger.ONE.shiftLeft(of.bits()));
+    }
+
     /** Whether the lines put {@code p} above zero or below it. */
     private boolean isNotZero(Poly p) {
-        if (ledger.bounds().isEmpty()) {
+        if (nothingSaid()) {
             return false;
         }
         try {
@@ -77,12 +98,12 @@ final class Above {
 
     /** Why the lines cannot all hold, or {@code null} if nothing shows that. */
     String clash() {
-        if (ledger.bounds().isEmpty() || ordinary.clash() != null) {
+        if (nothingSaid() || ordinary.clash() != null) {
             return null;
         }
         try {
             Known known = new Known();
-            return known.news || known.clashes(known.claims, Set.of()) ? CLASH : null;
+            return known.isOff() || known.news || known.clashes(known.claims, Set.of()) ? CLASH : null;
         } catch (Algebra.TooLarge e) {
             return null;
         }
@@ -125,9 +146,6 @@ final class Above {
 
     /** Whether two entries are the same because neither is above the other, or differ because one is. */
     Answer<Boolean> same(int x, int y) {
-        if (ledger.bounds().isEmpty()) {
-            return Answer.of(EITHER);
-        }
         Told up = isBelow(x, y, false);
         Told down = isBelow(y, x, false);
         if (!up.real().isEmpty() || !down.real().isEmpty() || !up.answer().isSettled() && !down.answer().isSettled()) {
@@ -148,7 +166,7 @@ final class Above {
 
     /** Without the numbers that are too high or too low. */
     Ordinary.Found narrow(int x, Ordinary.Found found) {
-        if (ledger.bounds().isEmpty() || found.kind() != Ordinary.Kind.NUMBERS || found.values().size() < 2) {
+        if (nothingSaid() || found.kind() != Ordinary.Kind.NUMBERS || found.values().size() < 2) {
             return found;
         }
         try {
@@ -199,6 +217,7 @@ final class Above {
         private final Map<Integer, Poly> under;
         private final Map<Integer, Ordinary.Fits> fits;
         final List<Claim> claims = new ArrayList<>();
+        final Areas areas;
         /** Whether something that no number fits was said to be above or below another. */
         boolean news;
 
@@ -208,11 +227,30 @@ final class Above {
                 ids.add(id);
             }
             ledger.bounds().forEach(b -> ids.addAll(List.of(b.low(), b.high())));
+            Map<Integer, Interval> found = ordinary.areas();
+            ids.addAll(found.keySet());
             Ordinary.Shapes shapes = ordinary.shapes(ids);
             words.putAll(shapes.words());
             rules = shapes.rules();
             under = shapes.under();
             fits = shapes.fits();
+            areas = new Areas(rules, numbers(found));
+            found.forEach((id, is) -> {
+                if (of(id) != null) {
+                    between(of(id), is);
+                }
+            });
+            for (int id : asked) {
+                Set<Words.Term> terms = of(id) == null || areas.isEmpty() ? Set.of() : of(id).terms().keySet();
+                for (Words.Term t : terms) {
+                    // One that has no name, such as u J r v.
+                    Words word = new Words(Map.of(new Words.Term(Map.of(), t.word()), Rational.ONE));
+                    Interval is = t.word().isEmpty() ? null : areas.value(word);
+                    if (is != null) {
+                        between(word, is);
+                    }
+                }
+            }
             for (Ledger.Bound b : ledger.bounds()) {
                 if (of(b.low()) != null && of(b.high()) != null) {
                     claims.add(claim(b.low(), b.high(), b.strict()));
@@ -224,6 +262,33 @@ final class Above {
 
         Words of(int id) {
             return words.get(id);
+        }
+
+        /** Whether a line says that something is zero that is not, by the areas in it. */
+        boolean isOff() {
+            return !areas.isEmpty() && rules.said().stream().map(areas::value).anyMatch(is -> is != null && is.low().signum() * is.high().signum() > 0);
+        }
+
+        private void between(Words w, Interval is) {
+            claims.add(new Claim(Words.of(Poly.of(end(is.low(), is))), w, false));
+            claims.add(new Claim(w, Words.of(Poly.of(end(is.high(), is))), false));
+        }
+
+        /** The unknowns that are one real number and no other, and names for one over what is made of them. */
+        private Map<Integer, Interval> numbers(Map<Integer, Interval> found) {
+            Map<Integer, Interval> out = new TreeMap<>(found);
+            fits.forEach((id, f) -> {
+                if (f.allReal() && f.numbers().size() == 1) {
+                    out.putIfAbsent(id, Areas.interval(f.numbers().getFirst()[0], f.numbers().getFirst()[1]));
+                }
+            });
+            under.forEach((id, p) -> {
+                Interval is = new Areas(Rules.NONE, out).value(Words.of(p));
+                if (is != null && is.low().signum() * is.high().signum() > 0) {
+                    out.put(id, Areas.interval(Rational.ONE.over(end(is.high(), is)), Rational.ONE.over(end(is.low(), is))));
+                }
+            });
+            return out;
         }
 
         private boolean isNew(int id) {

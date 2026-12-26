@@ -200,7 +200,8 @@ no ordinary value fits w, so the laws are not used there
   the ordinary values, so `5 - 5 =? 0` is `same`, and `0/0 =? 1` is not settled though `0/0` reads as `1`.
 
 * A line with `=` says that things are the same. It never puts a new value in place of an old one, so `x = 5` and then `x = 6` do not fit,
-  and the second is left out. A line without `=` asks what something comes to.
+  and the second is not taken. Whenever that happens the answer starts with `Rejected! Reason:`, and nothing on that line was said.
+  The reason is the first thing on the line that is not so by what was said before, if there is one, as in `pi is not 3`. A line without `=` asks what something comes to.
 * `=?` asks whether two things are the same, as `i h =? h i`. With commas it is asked whether all of it is so. One line cannot both ask and say.
 * A name whose order may matter is given in terms of the names written before it, if the lines settle that: after `$H()`, `k` is `i j`, and `i` is just
   `i`. This is looked for only when the name alone is asked for, or compared with `=?`, and it stops after so much work. Then the name is all it says.
@@ -214,8 +215,15 @@ no ordinary value fits w, so the laws are not used there
   A question is answered by taking the opposite and looking for a sum that comes to a number below zero (`Above`). It is made of what was said, products of two of
   those (of three if there are few), squares, and the numbers that fit an unknown. The sum is found exactly. What needs higher products is "not settled".
   What is compared need not be made of ordinary values. After `$I()` and `u x = u, u v = 1`, `u J r v` is a number, and `0 <= u J f^2 v` says
-  that the area under `f^2` from `0` to `1` is not below zero. That has to be said of each `f`. With `r (1 + x^2) = 1`, `4 u J r v` is pi, and squares of
-  `x^2 (1 - x)^2 r` and `x^3 (1 - x)^2 r` put it at or below `22/7`, once `J x^5 v = 1/6 x^6 v, J x^6 v = 1/7 x^7 v` is said, since the rules stop before those.
+  that the area under `f^2` from `0` to `1` is not below zero. That has to be said of each `f`. That is a way to say something of an
+  `f` that is not known. One that is known is measured.
+* An area is measured (`Areas`). To the ledger `D` and `J` are only things with some lines about them. If those lines are the ones of `$I()`, then `D` is read as the slope by a
+  real number `x`, `J` as the area from where it starts, and a `u` with `u x = a u, u v = 1` as reading off at `a`. So `u J r v` is the area under `r` from there to `a`. That reading is
+  not among the lines, and it is all that is known here of what an area is. `r` has to be one polynomial in `x` over another, by a line such as `r (1 + x^2) = 1`, and to commute with `x`.
+  It is cut into strips and in each written as a series with bounds on what is left out, so what is said of it is certain. Where `r` has no bounds it has no area.
+
+  An unknown that is so many areas is an ordinary number: it commutes with everything, has a decimal, can be compared, and cannot be said to be a number that it is not. After
+  `r (1 + x) = 1, (1 + x) r = 1, r x = x r`, `u J r v` is the logarithm of `2`. Two areas with the same decimal are not taken to be the same. Without the laws nothing is measured.
 * A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
   `2(y + 1)` or `(x + 1)(y + 1)`. But a name with a bracket right after it calls a function, whether there is one or not: `x (y + 1)` and `x*(y + 1)`
   multiply, and `x(y + 1)` never does.
@@ -250,7 +258,13 @@ no ordinary value fits w, so the laws are not used there
   `$C()?` asks whether all that the macro says is so.
 
   Typing a line like that makes a macro. What it is called with are expressions. A parameter left out is its default, which may mention those
-  before it, and any other name in a macro is the same as outside it. A macro may use those made before it, but not itself.
+  before it, and any other name in it is one where the macro is used. A macro may use those made before it, but not itself.
+
+  A name in a macro that is not in its brackets is its own. It has nothing to do with the same name outside, and is new every time the macro is used. So a macro with
+  such names cannot be asked about with a `?`. To say something of an outside `u`, put it in the brackets, as in `$K(f, u = u): u f = 0`.
+
+  `$P(p = pi)` brings in pi and nothing else. It is `$I(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v`: four times the area under
+  `1/(1 + x^2)` from `0` to `1`. Until then `pi` is a name like any other.
 * A function is a name for a value, as a macro is one for a line. `f(x, y): x^2 + y` makes one, for every `x` and `y`, and `f(3, 4)` is `13`. All parameters are
   filled in at once, so `f(y, x)` is `y^2 + x`. It is written out where it is called, and the laws know nothing of it. After `$I()`, `D f(x) v` is
   the slope of it. A function can use only its parameters and functions defined before it, so not itself, nor any name from outside. `f` alone, as in `f + 5`, means nothing
@@ -275,7 +289,8 @@ no ordinary value fits w, so the laws are not used there
 
   `F` is not a value, and a name that is already one cannot become a scope. `is`, `made`, `from` and `in` are names anywhere else. A scope says nothing
   about what is in it, and no law uses one yet. `:scopes` lists them.
-* `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are.
+* `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are, unless
+  there are names in them that are the macro's own.
 * `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
 * Lines can be given as arguments: `./calc "x = 2 - y" "(x+y)^2"`. In `cmd` use the quotes, since it takes out any `^` that has none.
 

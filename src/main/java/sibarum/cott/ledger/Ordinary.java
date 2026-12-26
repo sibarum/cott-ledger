@@ -179,6 +179,11 @@ public final class Ordinary {
     private final IntFunction<String> names;
     /** Whether something else than what is worked out here says that a polynomial is not zero. */
     private Predicate<Poly> isNotZero = _ -> false;
+    /** It takes an {@code x}, {@code D}, {@code J} and {@code v}. */
+    private static final int MIN_FOR_AREA = 4;
+    /** Unknowns that are an area ({@link Areas}), and how large. Such a number is ordinary, though what the lines say it is made of is not. */
+    private final Map<Integer, Interval> areas = new TreeMap<>();
+
 
     // ---- what the ledger came to ----
 
@@ -893,6 +898,18 @@ public final class Ordinary {
         }
         built = now;
         fixed = null;
+        areas.clear();
+        work();
+        if (clash == null && tooLarge == null && loose.size() >= MIN_FOR_AREA) {
+            areas.putAll(found());
+            if (!areas.isEmpty()) {
+                // Those are ordinary after all.
+                work();
+            }
+        }
+    }
+
+    private void work() {
         off.clear();
         loose.clear();
         made.clear();
@@ -904,6 +921,29 @@ public final class Ordinary {
         } catch (Algebra.TooLarge e) {
             tooLarge = e.getMessage();
         }
+    }
+
+    private Map<Integer, Interval> found() {
+        try {
+            Map<Integer, Interval> out = new Areas(rules, Map.of()).numbers();
+            out.keySet().retainAll(loose);
+            out.keySet().removeIf(id -> !(ledger.entry(id) instanceof Entry.Unknown));
+            return out;
+        } catch (Algebra.TooLarge e) {
+            return Map.of();
+        }
+    }
+
+    /** Whether there is enough whose order matters for there to be an area. */
+    boolean mayHaveAreas() {
+        build();
+        return loose.size() >= MIN_FOR_AREA;
+    }
+
+    /** The unknowns that are an area, and how large each is. */
+    Map<Integer, Interval> areas() {
+        build();
+        return areas;
     }
 
     /** Works everything out, unless something is found not to be ordinary that was taken to be. */
@@ -981,8 +1021,10 @@ public final class Ordinary {
     }
 
     /** Gives up the order of those that were ordinary, or if there are none, every law. */
-    private void blame(Set<Integer> unknowns) {
+    private void blame(Set<Integer> all) {
         boolean gone = false;
+        Set<Integer> unknowns = new TreeSet<>(all);
+        unknowns.removeAll(areas.keySet());
         for (int id : unknowns) {
             if (ledger.entry(id) instanceof Entry.Unknown && !off.contains(id)) {
                 gone |= loose.add(id);
@@ -999,7 +1041,7 @@ public final class Ordinary {
         if (onlyByLaws() && lost() > before) {
             return false;
         }
-        clash = clash == null ? "the lines cannot all hold" : clash;
+        clash = clash == null ? Above.CLASH : clash;
         return true;
     }
 
@@ -1684,6 +1726,9 @@ public final class Ordinary {
         isMixed.removeAll(held);
         boolean out = false;
         for (int id = 0; id < ledger.size(); id++) {
+            if (areas.containsKey(id)) {
+                continue;
+            }
             if (ledger.entry(id) instanceof Entry.Unknown && isNew.contains(find(id))) {
                 out |= off.add(id);
             }
@@ -1767,7 +1812,7 @@ public final class Ordinary {
         Rational before = numbers.get(c);
         if (before != null) {
             if (!before.equals(r) && clash == null) {
-                clash = "the lines make " + before + " and " + r + " one";
+                clash = before + " and " + r + " would have to be the same";
             }
             return;
         }
@@ -1792,7 +1837,7 @@ public final class Ordinary {
                 numbers.put(a, y);
                 byNumber.put(y, a);
             } else if (!x.equals(y) && clash == null) {
-                clash = "the lines make " + x + " and " + y + " one";
+                clash = x + " and " + y + " would have to be the same";
             }
         }
     }

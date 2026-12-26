@@ -878,6 +878,16 @@ public final class Readings {
         return some.multiply(bottom).compareTo(top) == 0 ? plain(some) : dots(some);
     }
 
+    /** A number between these two, or {@code null} if they are too far apart. */
+    static String between(Rational low, Rational high) {
+        BigDecimal[] ends = new BigDecimal[2];
+        for (int k = 0; k < 2; k++) {
+            Rational r = k == 0 ? low : high;
+            ends[k] = new BigDecimal(r.num()).divide(new BigDecimal(r.den()), new MathContext(DIGITS, RoundingMode.DOWN));
+        }
+        return ends[0].compareTo(ends[1]) == 0 && ends[0].signum() != 0 ? dots(ends[0]) : null;
+    }
+
     /** Cut off here. Far from 1 it is given with a power of 10. */
     private static String dots(BigDecimal d) {
         int power = d.precision() - d.scale() - 1;

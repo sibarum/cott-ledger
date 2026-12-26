@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 /** What is below what, said and asked in the calculator. */
 class AboveTest {
 
-    private static final String LEFT_OUT = "nothing fits, so this was left out: with what was said before, " + Above.CLASH;
     private static final String OPEN = "not settled: it can be so or not";
 
     private Calculator c = new Calculator();
@@ -32,8 +31,8 @@ class AboveTest {
         // What is above zero can be divided by.
         says("1", "x/x");
         says("yes", "1/x >? 0");
-        says(LEFT_OUT, "x < 0");
-        says(LEFT_OUT, "x = -1");
+        rejected("x is not below 0 (to ask, write x <? 0)", "x < 0");
+        rejected("x is not -1", "x = -1");
         says("", "x <= 1");
         says("yes", "x^2 <=? x");
     }
@@ -81,25 +80,25 @@ class AboveTest {
     void theSameFromBothSides() {
         says("", "x <= y, y <= x");
         says("same", "x =? y");
-        says(LEFT_OUT, "x != y");
+        rejected("x and y are the same", "x != y");
     }
 
     /** What is above or below anything is a real number, which has no square below zero. */
     @Test
     void onlyRealNumbersHaveAnOrder() {
         says("", "i^2 = -1");
-        says(LEFT_OUT, "i > 0");
+        rejected("i is not above 0 (to ask, write i >? 0)", "i > 0");
         says("no", "i <? 1");
         says("no", "i <=? i");
         says("yes", "i^2 <? 0");
         says("", "e^2 = 0");
-        says(LEFT_OUT, "e > 0");
+        rejected("e is not above 0 (to ask, write e >? 0)", "e > 0");
         says("", ":clear");
         c.enter("$H()");
-        says(LEFT_OUT, "i > 0");
+        rejected("i is not above 0 (to ask, write i >? 0)", "i > 0");
         says("", ":clear");
         c.enter("w = 1/0");
-        says(LEFT_OUT, "w > 5");
+        rejected("w is not above 5 (to ask, write w >? 5)", "w > 5");
     }
 
     @Test
@@ -124,6 +123,22 @@ class AboveTest {
         says("1, if x - 2 is not 0", "(x - 2)/(x - 2)");
     }
 
+    private void rejected(String why, String line) {
+        says(Calculator.REJECTED + why, line);
+    }
+
+    /** The first thing that is not so is named, and if only all of it together does not fit, that is said. */
+    @Test
+    void whyALineIsRejected() {
+        says("", "x = 5");
+        rejected("5 and 6 would have to be the same", "x = 6");
+        rejected("x and 5 are the same", "x != 5");
+        rejected("x is not at least 7 (to ask, write x >=? 7)", "x >= 7");
+        rejected("x is not below 3 (to ask, write x <? 3)", "0 <= x < 3");
+        rejected(Above.CLASH, "a + b > 3, a < 1, b < 1");
+        says("no", "x <? 3");
+    }
+
     @Test
     void notWithoutLaws() {
         c.enter(":nolaws");
@@ -132,26 +147,19 @@ class AboveTest {
         says("not settled: what is above what needs the laws", "x >? 0");
     }
 
-    /** Four times the area under 1/(1 + x^2) from 0 to 1. No number was said, only that the area under a square is not below zero. */
+    /** Only that the area under a square is not below zero, said of an s that nothing else is known of. */
     @Test
-    void boundsOnPi() {
+    void whereOrderMatters() {
         c.enter("$I()");
-        c.enter("r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r");
-        c.enter("u x = u, u v = 1");
-        c.enter("p = 4 u J r v");
-        c.enter("$P(f): 0 <= u J f^2 v");
-        says(OPEN, "p >? 3");
-        // The area under (x^3 r)^2 is 5/8 p - 23/12.
-        says("", "$P(x^3 r)");
-        says("yes", "p >=? 46/15");
-        says(OPEN, "p >=? 3067/1000");
-        says(LEFT_OUT, "p = 3");
-        // These two together are x^4 (1 - x)^4 r. The rules stop before they get to two of the integrals in it.
-        says("", "J x^5 v = 1/6 x^6 v, J x^6 v = 1/7 x^7 v");
-        says("", "$P(x^2 (1 - x)^2 r), $P(x^3 (1 - x)^2 r)");
-        says("yes", "p <=? 22/7");
-        says(OPEN, "p <=? 314/100");
-        says(OPEN, "p >=? 3.1416");
+        c.enter("u x = u, u v = 1, s x = x s");
+        c.enter("q = u J s v, u J s^2 v = 1/2");
+        says("", "$K(f, u = u, J = J, v = v): 0 <= u J f^2 v");
+        says(OPEN, "q <=? 3/4");
+        // The area under (s - 1)^2 is 1/2 - 2 q + 1.
+        says("", "$K(s - 1)");
+        says("yes", "q <=? 3/4");
+        says(OPEN, "q <=? 7/10");
+        rejected("q is not 1", "q = 1");
     }
 
     /** Lines that hold for some numbers never clash, and no answer says otherwise than those numbers do. */

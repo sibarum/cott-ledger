@@ -37,6 +37,8 @@ final class Rules {
         }
     }
 
+    static final Rules NONE = new Rules(List.of(), List.of());
+
     private final List<Words> from;
     private final List<Words> notZero;
     /** Of two products the greater is replaced. */
@@ -96,6 +98,10 @@ final class Rules {
     Words without(int letter, Words w) {
         Words out = new Rules(from, notZero, letter).reduce(w);
         return new Rules(from.stream().filter(z -> !z.letters().contains(letter)).toList(), List.of()).reduce(out);
+    }
+
+    List<Words> said() {
+        return from;
     }
 
     /** Every letter in what was said. */
@@ -337,12 +343,12 @@ final class Rules {
             steps = MAX_STEPS;
         }
         if (!clashes && !todo.isEmpty()) {
-            said();
+            asSaid();
         }
     }
 
     /** Finding rules stopped early, and may not have come to all that was said. Each of those is a rule too, though what it makes with others is not looked for. */
-    private void said() {
+    private void asSaid() {
         for (Words w : from) {
             try {
                 Words next = reduce(w);

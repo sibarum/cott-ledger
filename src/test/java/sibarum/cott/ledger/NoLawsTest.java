@@ -204,7 +204,7 @@ class NoLawsTest {
             NoLaws reading = new NoLaws(book);
             for (int x = 0; x < book.size(); x++) {
                 String shown = reading.show(x);
-                assertTrue(!shown.startsWith("not settled: the lines make"), "round " + round + ": " + shown);
+                assertTrue(!shown.contains("would have to be the same"), "round " + round + ": " + shown);
             }
             assertNull(reading.same(0, 0).unsettled(), "round " + round);
         }

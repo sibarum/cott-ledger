@@ -304,7 +304,7 @@ And if what you say cannot be true, it tells you:
 ```
 > i^2 = -1
 > i^2 = 1
-nothing fits, so this was left out: with what was said before, the lines make -1 and 1 one
+Rejected! Reason: -1 and 1 would have to be the same
 ```
 
 ## Integrals, by undoing
@@ -375,34 +375,43 @@ yes
 
 What is above or below something is a real number, so after `i^2 = -1` you cannot say `i > 0`.
 
-That is enough to say something about pi. Four times the area under `1/(1 + x^2)`, from `0` to `1`, is pi. Call it `p`, and say one thing more:
-the area under a square is never below zero. `$P` is a name for that, to be said of any function we like:
+There is no pi until you ask for it:
+
+```
+> $P()
+> pi
+pi  ~  3.14159265358...
+> pi^2/6
+pi^2/6  ~  1.64493406684...
+> pi <? 22/7
+yes
+> pi = 3
+Rejected! Reason: pi is not 3
+```
+
+The calculator does not know pi. `$P()` is a macro you could have typed yourself, and `:macros` shows all of it:
+
+`$P(p = pi): $I(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v`
+
+So `r` is `1/(1 + x^2)`, `u` reads off at `1`, and pi is four times the area under `r` from `0` to `1`. No formula in powers of `x` gives that area, so
+the calculator measures it. It does so for any such area:
 
 ```
 > $I()
 no ordinary value fits x, D, J, v, so the order of * may matter there
-> r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r
+> r (1 + x) = 1, (1 + x) r = 1, r x = x r
 no ordinary value fits r, so the order of * may matter there
 > u x = u, u v = 1
 no ordinary value fits u, so the order of * may matter there
-> p = 4 u J r v
-no ordinary value fits p, so the order of * may matter there
-> $P(f): 0 <= u J f(x)^2 v
-> p >? 3
-not settled: it can be so or not
-> a(t): t^3 / (1 + t^2)
-> $P(a)
-> p >? 3
-yes
-> b(t): t^4 / (1 + t^2)
-> $P(b)
-> p <? 3.2
-yes
-> p = 3
-nothing fits, so this was left out: with what was said before, no real numbers fit what is above what
+> area = u J r v
+> area
+area  ~  0.693147180559...
 ```
 
-It never gets to pi itself. Each square you name gives a bound, and better squares give closer ones.
+That is the logarithm of `2`.
+
+The `x`, `r` and `u` in `$P` are its own. After `$P()` there is a `pi` and nothing else, and you can still say `x = 2`. A macro gives you only what is in its
+brackets.
 
 ## What can be made from what
 

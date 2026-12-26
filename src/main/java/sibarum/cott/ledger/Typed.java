@@ -15,8 +15,8 @@ import java.util.Set;
  * {@code xy} is one name. But a name with a bracket right after it calls a function, so {@code f(x)} is never a product and {@code f (x)} always is. Products and quotients go from the left, powers from the right, and {@code -x^2} is {@code -(x^2)}.
  *
  * <p>Commas put several things on one line. A macro is a name for such a line, as {@code $C(a = i, b = -a): a + b = 0, a b = 1}. What it is
- * called with are expressions, and one that is left out is its default, which may mention those before it. Any other name in a macro is the
- * same as outside it.
+ * called with are expressions, and one that is left out is its default, which may mention those before it. Any other name in a macro is its own,
+ * and new every time it is used, so it has nothing to do with the same name outside.
  *
  * <p>A function is a name for a value, as {@code f(x, y): x^2 + y}, whatever {@code x} and {@code y} are. It is written out wherever it is
  * called, with all its parameters filled in at once. No name from outside can be in it but that of another function.
@@ -39,11 +39,11 @@ final class Typed {
     }
 
     /**
-     * The sides, by entry, what stands between each two of them, and how it was typed. A {@code !=} is the only sign in its item. If a macro
+     * The sides, by entry and as typed ({@code texts}), what stands between each two of them, and how it was typed. A {@code !=} is the only sign in its item. If a macro
      * says it, that is with what it was called with in place of its parameters. It asks if its signs end in {@code ?}, or if there is a
      * {@code ?} after the macro. If it asks whether its one side is in a scope, that is {@code in}, and otherwise {@code in} is {@code null}.
      */
-    record Item(List<Integer> sides, List<Sign> signs, boolean asks, String text, boolean byMacro, String in) {}
+    record Item(List<Integer> sides, List<String> texts, List<Sign> signs, boolean asks, String text, boolean byMacro, String in) {}
 
     /** What is said of two sides. */
     enum Sign {
@@ -101,7 +101,12 @@ final class Typed {
     private static final char END = '.';
 
     private final Ledger ledger;
+    /** The names here. Those in a macro are its own, but for its parameters. */
     private final Map<String, Integer> names;
+    /** Every name there is, where one that is a macro's own has the name of the macro before it. */
+    private final Map<String, Integer> all;
+    /** The macro this is in, or {@code null}. */
+    private final String owner;
     private final Map<String, Macro> macros;
     private final Map<String, Scopes.Scope> scopes;
     /** What the parameters are, inside a macro. */
@@ -119,12 +124,14 @@ final class Typed {
     private int next;
     private int depth;
 
-    private Typed(String text, List<Token> tokens, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros,
+    private Typed(String text, List<Token> tokens, Ledger ledger, Map<String, Integer> names, Map<String, Integer> all, String owner, Map<String, Macro> macros,
             Map<String, Scopes.Scope> scopes, Map<String, Given> given, Set<Integer> signs, Turns turns, boolean byMacro, boolean isFunction, int[] count) {
         this.text = text;
         this.tokens = tokens;
         this.ledger = ledger;
         this.names = names;
+        this.all = all;
+        this.owner = owner;
         this.macros = macros;
         this.scopes = scopes;
         this.given = given;
@@ -141,12 +148,12 @@ final class Typed {
      */
     static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Map<String, Scopes.Scope> scopes,
             Set<Integer> signs, Turns turns) {
-        return new Typed(text, tokens(text), ledger, names, macros, scopes, Map.of(), signs, turns, false, false, new int[1]).line();
+        return new Typed(text, tokens(text), ledger, names, names, null, macros, scopes, Map.of(), signs, turns, false, false, new int[1]).line();
     }
 
-    /** The same place, reading a part of a macro. */
-    private Typed inside(Macro macro, List<Token> part, Map<String, Given> given) {
-        return new Typed(macro.text(), part, ledger, names, macros, scopes, given, signs, turns, true, macro.isFunction(), count);
+    /** The same place, reading a part of a macro. If that is {@code its} own, it starts with no names but {@code given}. */
+    private Typed inside(Macro macro, List<Token> part, Map<String, Given> given, String its) {
+        return new Typed(macro.text(), part, ledger, its == null ? names : new HashMap<>(), all, its == null ? owner : its, macros, scopes, given, signs, turns, true, macro.isFunction(), count);
     }
 
     private static List<Token> tokens(String text) {
@@ -235,16 +242,22 @@ final class Typed {
                 throw new Unreadable("it says more than " + MAX_ITEMS + " things");
             }
             if (kind() == MACRO) {
+                String name = tokens.get(next).text();
+                long before = own();
                 List<Item> said = call();
                 boolean asks = take('?');
-                said.forEach(i -> out.add(asks ? new Item(i.sides(), i.signs(), true, i.text(), true, null) : i));
+                if (asks && own() > before) {
+                    throw new Unreadable(name + " has names of its own, which are new every time, so it cannot be asked about");
+                }
+                said.forEach(i -> out.add(asks ? new Item(i.sides(), i.texts(), i.signs(), true, i.text(), true, null) : i));
             } else {
                 int from = next;
                 List<Integer> sides = new ArrayList<>(List.of(sum()));
+                List<String> texts = new ArrayList<>(List.of(written(from)));
                 List<Sign> signs = new ArrayList<>();
                 boolean asks = false;
                 if (asksIn()) {
-                    out.add(new Item(List.copyOf(sides), List.of(), true, written(from), byMacro, in()));
+                    out.add(new Item(List.copyOf(sides), List.copyOf(texts), List.of(), true, written(from), byMacro, in()));
                     continue;
                 }
                 while (isSign(kind())) {
@@ -264,9 +277,11 @@ final class Typed {
                     }
                     asks = ask;
                     signs.add(sign);
+                    int side = next;
                     sides.add(sum());
+                    texts.add(written(side));
                 }
-                out.add(new Item(List.copyOf(sides), List.copyOf(signs), asks, written(from), byMacro, null));
+                out.add(new Item(List.copyOf(sides), List.copyOf(texts), List.copyOf(signs), asks, written(from), byMacro, null));
                 if (asksIn()) {
                     throw new Unreadable("only one thing can be asked to be in a scope; use commas for more");
                 }
@@ -318,6 +333,11 @@ final class Typed {
         } while (take(','));
         end();
         scopes.put(name, new Scopes.Scope(text.strip(), List.copyOf(from)));
+    }
+
+    /** How many names there are that are a macro's own. */
+    private long own() {
+        return all.keySet().stream().filter(n -> n.charAt(0) == MACRO).count();
     }
 
     private static boolean isSign(char kind) {
@@ -410,13 +430,13 @@ final class Typed {
         for (Parameter p : parameters) {
             Shape shape = new Shape.Open();
             if (p.otherwise() != null) {
-                shape = new Typed(text, p.otherwise(), aside, new HashMap<>(), macros, scopes, given, new HashSet<>(), new Turns(aside), true, false, count)
+                shape = new Typed(text, p.otherwise(), aside, new HashMap<>(), new HashMap<>(), name, macros, scopes, given, new HashSet<>(), new Turns(aside), true, false, count)
                         .whole().shape();
             }
             shapes.add(shape);
             given.put(p.name(), new Given(aside.unknown(), p.name(), null, shape));
         }
-        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, scopes, given, new HashSet<>(), new Turns(aside), true, function, count);
+        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), new HashMap<>(), name, macros, scopes, given, new HashSet<>(), new Turns(aside), true, function, count);
         if (function) {
             body.sum();
             if (isSign(body.kind())) {
@@ -475,12 +495,15 @@ final class Typed {
             if (k >= arguments.size()) {
                 // It was tried with what those before it could be, so check them first.
                 fits(name, macro, arguments);
-                arguments.add(inside(macro, p.otherwise(), with).whole());
+                // Any other name in a default is one where the macro is used.
+                Map<String, Given> here = new HashMap<>(given);
+                here.putAll(with);
+                arguments.add(inside(macro, p.otherwise(), here, null).whole());
             }
             with.put(p.name(), arguments.get(k));
         }
         fits(name, macro, arguments);
-        return inside(macro, macro.body(), with).items();
+        return inside(macro, macro.body(), with, name).items();
     }
 
     /** Whether there is a name here with a bracket right after it, and no space between them. */
@@ -591,7 +614,7 @@ final class Typed {
         for (int k = 0; k < needs; k++) {
             with.put(function.parameters().get(k).name(), arguments.get(k));
         }
-        Typed body = inside(function, function.body(), with);
+        Typed body = inside(function, function.body(), with, name);
         int out = body.sum();
         body.end();
         return out;
@@ -698,7 +721,19 @@ final class Typed {
                 if (isFunction) {
                     throw new Unreadable(t.text() + " is not a parameter, and a function can only use its parameters and functions defined before it");
                 }
-                return names.computeIfAbsent(t.text(), _ -> ledger.unknown());
+                Integer id = names.get(t.text());
+                if (id == null) {
+                    id = ledger.unknown();
+                    names.put(t.text(), id);
+                    if (names != all) {
+                        String shown = owner + "." + t.text();
+                        while (all.containsKey(shown)) {
+                            shown += "'";
+                        }
+                        all.put(shown, id);
+                    }
+                }
+                return id;
             }
             case NUMBER -> {
                 next++;

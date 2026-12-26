@@ -346,7 +346,7 @@ public final class NoLaws {
         BigInteger wa = wholes.get(a);
         BigInteger wb = wholes.get(b);
         if (wa != null && wb != null && !wa.equals(wb)) {
-            collapsed = "the lines make " + wa + " and " + wb + " one";
+            collapsed = wa + " and " + wb + " would have to be the same";
             return;
         }
         // The whole number, if any, stays where it is.

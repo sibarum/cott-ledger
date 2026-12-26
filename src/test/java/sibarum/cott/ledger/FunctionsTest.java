@@ -61,8 +61,8 @@ class FunctionsTest {
         cannotRead("a is not a function; to multiply, put a space", "a(b + 1)");
         cannotRead("f is not a function", "f(x) = x^2");
         // Here it says that a has to be one.
-        says("", "$P(a): a(2) = 1");
-        cannotRead("5 is not a function", "$P(5)");
+        says("", "$K(a): a(2) = 1");
+        cannotRead("5 is not a function", "$K(5)");
         says("", "f(x): x + 1");
         says("4", "f(3)");
         cannotRead("f is a function and means nothing by itself yet", "f (3)");
@@ -168,7 +168,7 @@ class FunctionsTest {
         says("", "$Q(s, m)");
         says("7", "m^2");
         says("s(t): t^2\ng(x, y): x^2 + y\n$Q(f, x): f(x) = 7\n$Q(s, m)\n  s(m) = 7", ":list");
-        says("", "$W(f = s, x = f(2)): y = x");
+        says("", "$W(f = s, x = f(2), y = y): y = x");
         says("", "$W()");
         says("4", "y");
     }
@@ -180,10 +180,10 @@ class FunctionsTest {
         c.enter("r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r");
         c.enter("u x = u, u v = 1");
         c.enter("p = 4 u J r v");
-        says("", "$P(f): 0 <= u J f(x)^2 v");
+        says("", "$K(f, u = u, J = J, x = x, v = v): 0 <= u J f(x)^2 v");
         says("", "a(t): t^3 / (1 + t^2)");
-        says("", "$P(a)");
+        says("", "$K(a)");
         says("yes", "p >? 3");
-        cannotRead("$P needs a function of 1 argument for f, and D is not a function", "$P(D)");
+        cannotRead("$K needs a function of 1 argument for f, and D is not a function", "$K(D)");
     }
 }

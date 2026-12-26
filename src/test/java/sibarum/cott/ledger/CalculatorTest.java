@@ -79,7 +79,7 @@ class CalculatorTest {
         says("no ordinary value fits w, so the laws are not used there", "w = 1/0");
         says("1/0", "w");
         says("1", "w*0");
-        says("nothing fits, so this was left out: with what was said before, the lines make 1 and 0 one", "w = 5");
+        says("Rejected! Reason: 1 and 0 would have to be the same", "w = 5");
         says("w = 1/0", ":list");
         says("no ordinary value fits q, so the laws are not used there", "q = q + 1");
         // 0 is one zero, so that many of it go into itself once.
@@ -90,7 +90,7 @@ class CalculatorTest {
     @Test
     void linesThatDisagree() {
         says("", "x = 5");
-        assertTrue(c.enter("x = 6").startsWith("nothing fits"));
+        assertTrue(c.enter("x = 6").startsWith(Calculator.REJECTED));
         says("5", "x");
         says("took back x = 5", ":undo");
         says("", "x = 6");
@@ -136,7 +136,7 @@ class CalculatorTest {
         says("same", "x =? 1, y =? 2");
         says("different", "x =? 1, y =? 3");
         // Both or neither.
-        assertTrue(c.enter("z = 4, x = 2").startsWith("nothing fits"));
+        assertTrue(c.enter("z = 4, x = 2").startsWith(Calculator.REJECTED));
         says("z", "z");
         says("took back x = 1, y = 2", ":undo");
         says("x", "x");
@@ -244,17 +244,17 @@ class CalculatorTest {
         says("different", "x =? 2, x =? 3");
         says("yes", "x !=? 3");
         says("no", "x !=? 2");
-        says("", "$P(a, b): a = b");
-        says("same", "$P(x, 2)?");
-        says("different", "$P(x, 2)?, $P(x, 3)?");
-        says("same", "$P(x, 2)?, x =? 2");
+        says("", "$K(a, b): a = b");
+        says("same", "$K(x, 2)?");
+        says("different", "$K(x, 2)?, $K(x, 3)?");
+        says("same", "$K(x, 2)?, x =? 2");
         assertTrue(c.enter("x = 2?").endsWith("to ask, write =?, !=? or <? between two things, or ? right after a macro or a scope, as in x in F?"));
-        for (String line : new String[] {"x =? 2, y = 3", "$P(y, 2), x =? 2", "x = 2 =? 2", "x =? 2 = 2", "x =? 2 != 3", "x !=? 2 !=? 3", "x =?",
-            "=? 2", "x ?= 2", "x = ? 2", "$R(a): a =? 1", "$R(a): $P(a, 1)?", "$R(a): a !=? 1"}) {
+        for (String line : new String[] {"x =? 2, y = 3", "$K(y, 2), x =? 2", "x = 2 =? 2", "x =? 2 = 2", "x =? 2 != 3", "x !=? 2 !=? 3", "x =?",
+            "=? 2", "x ?= 2", "x = ? 2", "$R(a): a =? 1", "$R(a): $K(a, 1)?", "$R(a): a !=? 1"}) {
             assertTrue(c.enter(line).startsWith("cannot read that"), line);
         }
         // Asking says nothing, and a line that cannot be read does not either.
-        says("x = 2\n$P(a, b): a = b", ":list");
+        says("x = 2\n$K(a, b): a = b", ":list");
     }
 
     @Test
@@ -264,13 +264,13 @@ class CalculatorTest {
         says("different", "x =? 0");
         says("yes", "x !=? 0");
         says("not settled: they can be the same or different", "x !=? 2");
-        assertTrue(c.enter("x = 0").startsWith("nothing fits"));
+        assertTrue(c.enter("x = 0").startsWith(Calculator.REJECTED));
         says("", "x^2 = 3x");
         says("3", "x");
         says("no", "x !=? 3");
         says("yes", "x =? 3, x !=? 4");
         says("x != 0\nx^2 = 3x", ":list");
-        assertTrue(c.enter("1 != 1").startsWith("nothing fits"));
+        assertTrue(c.enter("1 != 1").startsWith(Calculator.REJECTED));
         for (String line : new String[] {"x != ", "!= 2", "x ! 2", "a != b != c", "a = b != c", "a != b = c", "x != 1, 2"}) {
             assertTrue(c.enter(line).startsWith("cannot read that"), line);
         }
@@ -278,7 +278,7 @@ class CalculatorTest {
         says("no laws: only the lines as written", ":nolaws");
         says("", "x != 1");
         says("different", "x =? 1");
-        assertTrue(c.enter("x = 1").startsWith("nothing fits"));
+        assertTrue(c.enter("x = 1").startsWith(Calculator.REJECTED));
     }
 
     @Test
@@ -545,7 +545,7 @@ class CalculatorTest {
     @Test
     void aMacroIsSaidWholeOrNotAtAll() {
         says("", "i = 5");
-        assertTrue(c.enter("$C()").startsWith("nothing fits"));
+        assertTrue(c.enter("$C()").startsWith(Calculator.REJECTED));
         says("i = 5", ":list");
         says("5", "i");
         says("", "$C(j), k = 2");
@@ -557,10 +557,10 @@ class CalculatorTest {
     void theListShowsWhatMacrosSay() {
         says("", "$C(p, q)");
         says("", "$C(2 u), k = 2");
-        says("", "$T(a, b): 2a + b = 7, a != b, $C(a - 5 + c)");
+        says("", "$T(a, b, c = c): 2a + b = 7, a != b, $C(a - 5 + c)");
         String made = "p + q = 0\n  p q = 1";
         String list = "$C(p, q)\n  " + made + "\n$C(2 u), k = 2\n  (2 u) + (-(2 u)) = 0\n  (2 u) (-(2 u)) = 1\n"
-                + "$T(a, b): 2a + b = 7, a != b, $C(a - 5 + c)";
+                + "$T(a, b, c = c): 2a + b = 7, a != b, $C(a - 5 + c)";
         says(list, ":list");
         // What is given goes in as a whole, and a number does not run into the one before it.
         says("", "$T(5, 1 - y)");
@@ -571,7 +571,7 @@ class CalculatorTest {
         for (String line : (made + "\n" + third).split("\n")) {
             says("", line);
         }
-        says("", "$T(a, b): 2a + b = 7, a != b, $C(a - 5 + c)");
+        says("", "$T(a, b, c = c): 2a + b = 7, a != b, $C(a - 5 + c)");
         says("yes", "$C(p, q)?, $T(5, 1 - y)?");
         says("4", "y");
     }
@@ -601,26 +601,26 @@ class CalculatorTest {
         says("", "$Sum(s, a, b = a): a + b = s");
         says("", "$Sum(10, x)");
         says("5", "x");
-        says("", "$Two(a, b): $Sum(a, b), $Sum(c, b, 1)");
+        says("", "$Two(a, b, c = c): $Sum(a, b), $Sum(c, b, 1)");
         says("", "$Two(6, y)");
         says("3\n4", "y, c");
-        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$D(a = e): a^2 = 0, a != 0\n$S(a = h): a^2 = 1, a != 1, a != -1\n$I(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0\n$Sum(s, a, b = a): a + b = s\n$Two(a, b): $Sum(a, b), $Sum(c, b, 1)", ":macros");
+        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$D(a = e): a^2 = 0, a != 0\n$S(a = h): a^2 = 1, a != 1, a != -1\n$I(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0\n$P(p = pi): $I(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v\n$Sum(s, a, b = a): a + b = s\n$Two(a, b, c = c): $Sum(a, b), $Sum(c, b, 1)", ":macros");
         says("", ":clear");
         assertTrue(c.enter("$Sum(1, 2)").startsWith("cannot read that: there is no $Sum"));
     }
 
     @Test
     void macrosThatCannotBeRead() {
-        for (String line : new String[] {"$", "$None()", "$C(1, 2, 3)", "$C(", "$C(1", "2 $C()", "$C() + 1", "$C(): a = 1", "$P(a): a",
-            "$P(a): $P(a)", "$P(a, a): a = 1", "$P(2): x = 1", "$P(a):", "$P(a): a =? 1", "$P(a = ): a = 1", "$P(a = b c d +): a = 1",
-            "$P(a: a = 1"}) {
+        for (String line : new String[] {"$", "$None()", "$C(1, 2, 3)", "$C(", "$C(1", "2 $C()", "$C() + 1", "$C(): a = 1", "$K(a): a",
+            "$K(a): $K(a)", "$K(a, a): a = 1", "$K(2): x = 1", "$K(a):", "$K(a): a =? 1", "$K(a = ): a = 1", "$K(a = b c d +): a = 1",
+            "$K(a: a = 1"}) {
             assertTrue(c.enter(line).startsWith("cannot read that"), line);
         }
         says("nothing yet", ":list");
-        says("", "$P(a): a = 1");
-        assertTrue(c.enter("$P()").endsWith("$P needs something for a"));
+        says("", "$K(a): a = 1");
+        assertTrue(c.enter("$K()").endsWith("$K needs something for a"));
         // Each says the one before twice.
-        String before = "$P(a)";
+        String before = "$K(a)";
         for (int k = 0; k < 9; k++) {
             c.enter("$T" + k + "(a): " + before + ", " + before);
             before = "$T" + k + "(a)";
