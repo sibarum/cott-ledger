@@ -235,6 +235,28 @@ same
 We never mentioned `k`. It is `i j`, so its answer follows. In the last line, a move along `i` and then one along `j` are multiplied, and the
 moves add up, as they should.
 
+## Functions
+
+A name with brackets and a `:` makes a function:
+
+```
+> f(x, y): x^2 + y
+> f(3, 4)
+13
+> f(4, 3)
+19
+> h(x, y): x y - y x
+> $H()
+no ordinary value fits i, j, k, so the order of * may matter there
+> h(i, j)
+2 k
+```
+
+There is no space before the bracket. With one, as in `a (b + 1)`, it is multiplication.
+
+The `x` and `y` in it are its own, and have nothing to do with any other `x` and `y`. The second function says how much the order of two things
+matters. For numbers it is always `0`.
+
 ## Make up your own
 
 None of these systems is special to the calculator, so yours will do as well as the famous ones. Take two things that square to `1`, and let
@@ -322,6 +344,50 @@ v
 ```
 
 Those are sine and cosine. The first answer is the integral of `x cos x`. The second says that `s^2 + c^2` is `1`, which is Pythagoras again.
+
+## Above and below, and a number called pi
+
+`<`, `<=`, `>` and `>=` say what is below what, and ask with a `?` after them:
+
+```
+> x^2 = 2
+> x
+2^(1/2)  ~  1.41421356237... or -2^(1/2)  ~  -1.41421356237...
+> x > 0
+> x
+2^(1/2)  ~  1.41421356237...
+> x <? 3/2
+yes
+```
+
+What is above or below something is a real number, so after `i^2 = -1` you cannot say `i > 0`.
+
+That is enough to say something about pi. Four times the area under `1/(1 + x^2)`, from `0` to `1`, is pi. Call it `p`, and say one thing more:
+the area under a square is never below zero. `$P` is a name for that, to be said of any function we like:
+
+```
+> $I()
+no ordinary value fits x, D, J, v, so the order of * may matter there
+> r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r
+no ordinary value fits r, so the order of * may matter there
+> u x = u, u v = 1
+no ordinary value fits u, so the order of * may matter there
+> p = 4 u J r v
+no ordinary value fits p, so the order of * may matter there
+> $P(f): 0 <= u J f^2 v
+> p >? 3
+not settled: it can be so or not
+> $P(x^3 r)
+> p >? 3
+yes
+> $P(x^4 r)
+> p <? 3.2
+yes
+> p = 3
+nothing fits, so this was left out: with what was said before, no real numbers fit what is above what
+```
+
+It never gets to pi itself. Each square you name gives a bound, and better squares give closer ones.
 
 ## More than one direction
 

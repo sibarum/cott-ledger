@@ -36,10 +36,14 @@ public final class Ledger {
     /** Two entries that were said to differ. Only {@link Ordinary}, {@link NoLaws} and {@link Readings} read it. */
     public record Difference(int left, int right) {}
 
+    /** {@code low} was said to be below {@code high}, or no higher if this is not {@code strict}. Only {@link Above} reads it. */
+    public record Bound(int low, int high, boolean strict) {}
+
     private final List<Entry> entries = new ArrayList<>();
     private final Map<Integer, Integer> definitions = new HashMap<>();
     private final List<Equation> equations = new ArrayList<>();
     private final List<Difference> differences = new ArrayList<>();
+    private final List<Bound> bounds = new ArrayList<>();
     private final List<Settlement> settlements = new ArrayList<>();
     private final List<Link> links = new ArrayList<>();
     private final List<Coupling> couplings = new ArrayList<>();
@@ -119,6 +123,18 @@ public int power(int base, int exponent) {
 
     public List<Difference> differences() {
         return List.copyOf(differences);
+    }
+
+    /** Says that both are real numbers, and that {@code low} is below {@code high}, or no higher if this is not {@code strict}. */
+    public void bound(int low, int high, boolean strict) {
+        bounds.add(new Bound(check(low), check(high), strict));
+        if (strict) {
+            differ(low, high);
+        }
+    }
+
+    public List<Bound> bounds() {
+        return List.copyOf(bounds);
     }
 
     public Entry entry(int id) {

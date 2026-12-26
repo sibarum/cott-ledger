@@ -328,6 +328,30 @@ final class Rules {
             // What was found so far still holds.
             steps = MAX_STEPS;
         }
+        if (!clashes && !todo.isEmpty()) {
+            said();
+        }
+    }
+
+    /** Finding rules stopped early, and may not have come to all that was said. Each of those is a rule too, though what it makes with others is not looked for. */
+    private void said() {
+        for (Words w : from) {
+            try {
+                Words next = reduce(w);
+                if (next.isZero()) {
+                    continue;
+                }
+                if (next.isNumber()) {
+                    clashes = true;
+                    return;
+                }
+                Words.Term lead = lead(next);
+                Words zero = next.scale(Rational.ONE.over(next.terms().get(lead)));
+                rules.add(new Rule(lead, new Words(Map.of(lead, Rational.ONE)).minus(zero)));
+            } catch (Algebra.TooLarge e) {
+                // Then this one is left out, as it was.
+            }
+        }
     }
 
     /** Every word that ends as {@code a} does and starts as {@code b} does, or has {@code b} inside {@code a}, comes out in two ways. */

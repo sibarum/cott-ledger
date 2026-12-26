@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -176,6 +177,8 @@ public final class Ordinary {
 
     private final Ledger ledger;
     private final IntFunction<String> names;
+    /** Whether something else than what is worked out here says that a polynomial is not zero. */
+    private Predicate<Poly> isNotZero = _ -> false;
 
     // ---- what the ledger came to ----
 
@@ -232,6 +235,11 @@ public final class Ordinary {
     public Ordinary(Ledger ledger, IntFunction<String> names) {
         this.ledger = ledger;
         this.names = names;
+    }
+
+    /** For the conditions of an answer only: what this says is not zero is not among them. */
+    void isNotZero(Predicate<Poly> known) {
+        isNotZero = known;
     }
 
     // ---- questions ----
@@ -297,6 +305,85 @@ public final class Ordinary {
         } catch (Algebra.TooLarge e) {
             return List.of();
         }
+    }
+
+    /** The numbers that fit an unknown, each between two fractions, and whether all that fit are real. */
+    record Fits(List<Rational[]> numbers, boolean allReal) {}
+
+    /** What some entries come to, but for those that are not known, and what {@link Above} needs to go on from there. */
+    record Shapes(Map<Integer, Words> words, Rules rules, Map<Integer, Poly> under, Map<Integer, Fits> fits) {}
+
+    Shapes shapes(Collection<Integer> ids) {
+        build();
+        if (tooLarge != null) {
+            throw new Algebra.TooLarge(tooLarge);
+        }
+        Map<Integer, Words> found = new HashMap<>();
+        for (int id : ids) {
+            if (mixed(id) != null) {
+                found.put(id, mixed(id).words());
+            }
+        }
+        Rules all = rules(loose.isEmpty() ? List.of() : ordered());
+        Map<Integer, Poly> names = new HashMap<>();
+        under.forEach((p, id) -> names.put(id, p));
+        List<Words> more = new ArrayList<>();
+        under(names.keySet(), more);
+        all = more.isEmpty() ? all : all.with(more.toArray(Words[]::new));
+        if (all.clashes()) {
+            throw new Algebra.TooLarge("what it divides by cannot all be other than 0");
+        }
+        for (var e : found.entrySet()) {
+            e.setValue(all.reduce(e.getValue()));
+        }
+        Map<Integer, Fits> fits = new TreeMap<>();
+        TreeSet<Integer> unknowns = new TreeSet<>();
+        zero.forEach(p -> unknowns.addAll(p.variables()));
+        for (int id : unknowns) {
+            boolean root = isPositiveRoot(id);
+            if (id >= 0 && (root || ledger.entry(id) instanceof Entry.Unknown)) {
+                only(zero, id).filter(p -> p.degree(id) <= MAX_DEGREE).ifPresent(p -> fits.put(id, fits(once(p, id), id, root)));
+            }
+        }
+        return new Shapes(found, all, names, fits);
+    }
+
+    /** The root of a positive number is the positive one. */
+    private boolean isPositiveRoot(int id) {
+        return id >= 0 && ledger.entry(id) instanceof Entry.Acted a && value(a.value()) != null
+                && value(a.value()).isNumber() && value(a.value()).number().signum() > 0;
+    }
+
+    private static Fits fits(Poly p, int x, boolean positive) {
+        List<Rational[]> out = new ArrayList<>();
+        Poly rest = p;
+        for (Rational r : fractions(p, x)) {
+            out.add(new Rational[] {r, r});
+            rest = Basis.divide(rest, Poly.variable(x).minus(Poly.of(r)));
+        }
+        if (!rest.isNumber()) {
+            RealRoots roots = roots(rest, x);
+            BigInteger one = BigInteger.ONE.shiftLeft(160);
+            for (int k = 0; k < roots.count(); k++) {
+                Interval i = roots.bounds(k, 160);
+                out.add(new Rational[] {new Rational(i.low(), one), new Rational(i.high(), one)});
+            }
+        }
+        boolean all = positive || out.size() == p.degree(x);
+        if (positive) {
+            out.removeIf(n -> n[1].signum() <= 0);
+        }
+        return new Fits(List.copyOf(out), all);
+    }
+
+    /** Why an entry that has no value has none, or {@code null} if it is simply not ordinary. */
+    String open(int id) {
+        build();
+        return tooLarge != null ? tooLarge : open[id];
+    }
+
+    String nameOf(int id) {
+        return name(id);
     }
 
     /** Whether the laws may be used for this entry. */
@@ -608,9 +695,7 @@ public final class Ordinary {
         if (!p.isNumber()) {
             Integer alone = alone(v);
             RealRoots roots = roots(p, it);
-            // The root of a positive number is the positive one, so that is the only one to show.
-            boolean positive = alone != null && ledger.entry(alone) instanceof Entry.Acted a && value(a.value()) != null
-                    && value(a.value()).isNumber() && value(a.value()).number().signum() > 0;
+            boolean positive = alone != null && isPositiveRoot(alone);
             for (int k = positive ? roots.count() - 1 : 0; k < roots.count(); k++) {
                 Interval i = roots.bounds(k, 160);
                 Rational middle = new Rational(i.low().add(i.high()), BigInteger.ONE.shiftLeft(161));
@@ -743,7 +828,7 @@ public final class Ordinary {
         Basis basis = new Basis(zero);
         Set<Poly> seen = new HashSet<>();
         for (Poly side : sides) {
-            if (never(side, zero) || !seen.add(basis.reduce(side))) {
+            if (never(side, zero) || !seen.add(basis.reduce(side)) || isNotZero.test(side)) {
                 continue;
             }
             Poly p = side;

@@ -206,8 +206,19 @@ no ordinary value fits w, so the laws are not used there
   `i`. This is looked for only when the name alone is asked for, or compared with `=?`, and it stops after so much work. Then the name is all it says.
 * `!=` says that two things differ: after `x != 0`, `x/x` is `1` with no condition. `x !=? 2` asks, and the answer is `yes` or `no`. It stands
   between two things only.
+* `<`, `<=`, `>` and `>=` say what is below or above what, and `<?`, `<=?`, `>?` and `>=?` ask. They and `=` can stand in a row, as in
+  `0 < x <= y = z`, if all of them face one way. `a <= b` says that both are real numbers and that `b - a` is not below zero, so `x <= x` says no more
+  than that `x` is real, and `i > 0` does not fit with `i^2 = -1`. `<` also says that they differ. An unknown need not be real, so `x^2 >=? 0` is
+  `yes, if x is a real number`. Numbers that do not fit are no longer shown: after `x^2 = 4, x > 0`, `x` is `2`.
+
+  A question is answered by taking the opposite and looking for a sum that comes to a number below zero (`Above`). It is made of what was said, products of two of
+  those (of three if there are few), squares, and the numbers that fit an unknown. The sum is found exactly. What needs higher products is "not settled".
+  What is compared need not be made of ordinary values. After `$I()` and `u x = u, u v = 1`, `u J r v` is a number, and `0 <= u J f^2 v` says
+  that the area under `f^2` from `0` to `1` is not below zero. That has to be said of each `f`. With `r (1 + x^2) = 1`, `4 u J r v` is pi, and squares of
+  `x^2 (1 - x)^2 r` and `x^3 (1 - x)^2 r` put it at or below `22/7`, once `J x^5 v = 1/6 x^6 v, J x^6 v = 1/7 x^7 v` is said, since the rules stop before those.
 * A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
-  `x(y + 1)`.
+  `2(y + 1)` or `(x + 1)(y + 1)`. But a name with a bracket right after it calls a function, whether there is one or not: `x (y + 1)` and `x*(y + 1)`
+  multiply, and `x(y + 1)` never does.
 * `-x^2` is `-(x^2)`, `a^b^c` is `a^(b^c)`, and `0.1` is exactly `1/10`.
 * A power of `1` is so many turns: `1^(1/4)` is a quarter turn, the same as `(-1)^(1/2)`, and `1^(1/2)` is `-1`. A negative number is half a turn round, and
   any other, a `1` that is not under a power too, has not turned. `*` adds turns, `/` takes them away and powers multiply them (`Turns`). Whole turns are kept:
@@ -240,6 +251,11 @@ no ordinary value fits w, so the laws are not used there
 
   Typing a line like that makes a macro. What it is called with are expressions. A parameter left out is its default, which may mention those
   before it, and any other name in a macro is the same as outside it. A macro may use those made before it, but not itself.
+* A function is a name for a value, as a macro is one for a line. `f(x, y): x^2 + y` makes one, for every `x` and `y`, and `f(3, 4)` is `13`. All parameters are
+  filled in at once, so `f(y, x)` is `y^2 + x`. It is written out where it is called, and the laws know nothing of it. After `$I()`, `D f(x) v` is
+  the slope of it. A function can use only its parameters and functions defined before it, so not itself, nor any name from outside. `f` alone, as in `f + 5`, means nothing
+  yet. A name that is already a value cannot become a function. `f(x) = x^2` with an `=` makes no function, and cannot be read unless `f` is
+  one already. `:functions` lists them.
 * `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are.
 * `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
 * Lines can be given as arguments: `./calc "x = 2 - y" "(x+y)^2"`. In `cmd` use the quotes, since it takes out any `^` that has none.
@@ -380,8 +396,10 @@ are for reading only and never decide anything.
   numbers do fit are never read as being about order, even if both orders are written. Two values that no numbers fit are not taken to
   commute unless a line says so, not even two dual numbers.
 * **`Ordinary` knows little about powers** that are not whole: `2^(1/2)` squares to `2`, but `2^(1/2) * 3^(1/2)` against `6^(1/2)` is not settled,
-  and `x^a * x^b` is not seen as `x^(a + b)`. It does not order values. Each unknown is shown with all the numbers that fit it, and not which go
+  and `x^a * x^b` is not seen as `x^(a + b)`. Each unknown is shown with all the numbers that fit it, and not which go
   together. What the lines make can grow too large, and then it is "not settled".
+* **`Above` does not settle values.** After `x <= y, y <= x`, `x =? y` is `same`, but `x` is still shown as `x`. Nothing but the calculator reads what is below what, and
+  `:nolaws` keeps only that the two sides of a `<` differ. The root of an unknown is not taken to be the positive one.
 * **What `Residues` forgets.** From a result and its right side, the value of the left side is always known, but not always what it remembered:
   * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, as `0/0` is the same as `(1 * 0)/0`. Only values mix up counts, and only such a pair;
   * zeros that cancel stay, so `(0 + 0) - 0` and `0 - 0` are both `0`;

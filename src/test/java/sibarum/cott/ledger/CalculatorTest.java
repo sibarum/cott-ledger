@@ -27,7 +27,7 @@ class CalculatorTest {
     @Test
     void aSpaceMultipliesAndAnUnbrokenNameDoesNot() {
         says("same", "2 x y =? 2*x*y");
-        says("same", "2x(y + 1) =? 2*x*(y + 1)");
+        says("same", "2x (y + 1) =? 2*x*(y + 1)");
         says("not settled: they can be the same or different", "2 xy =? 2 x y");
         says("same", "x2 =? x2");
         says("same", "1/2 x =? x/2");
@@ -248,7 +248,7 @@ class CalculatorTest {
         says("same", "$P(x, 2)?");
         says("different", "$P(x, 2)?, $P(x, 3)?");
         says("same", "$P(x, 2)?, x =? 2");
-        assertTrue(c.enter("x = 2?").endsWith("to ask, write =? or !=? between two things, or ? right after a macro"));
+        assertTrue(c.enter("x = 2?").endsWith("to ask, write =?, !=? or <? between two things, or ? right after a macro"));
         for (String line : new String[] {"x =? 2, y = 3", "$P(y, 2), x =? 2", "x = 2 =? 2", "x =? 2 = 2", "x =? 2 != 3", "x !=? 2 !=? 3", "x =?",
             "=? 2", "x ?= 2", "x = ? 2", "$R(a): a =? 1", "$R(a): $P(a, 1)?", "$R(a): a !=? 1"}) {
             assertTrue(c.enter(line).startsWith("cannot read that"), line);
@@ -327,6 +327,16 @@ class CalculatorTest {
         c.enter("u x = a u, u v = 1");
         says("1/3 a^3", "u J x^2 v");
         says("same", "u J (x^3 + x) v =? a^4/4 + a^2/2");
+    }
+
+    /** The rules stop before they get this far by themselves, but not before what was said. */
+    @Test
+    void whatWasSaidIsUsedHoweverLong() {
+        c.enter("$I()");
+        c.enter("r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r");
+        c.enter("u x = u, u v = 1");
+        c.enter("J x^5 v = 1/6 x^6 v");
+        says("1/6  ~  0.166666666666...", "u J x^5 v");
     }
 
     @Test

@@ -15,7 +15,8 @@ import java.util.Set;
 
 /**
  * A calculator on the command line. A line with {@code =} says that things are the same, and one without asks what something comes to.
- * {@code =?} asks whether they are the same. {@code !=} says that things differ, and {@code !=?} asks.
+ * {@code =?} asks whether they are the same. {@code !=} says that things differ, and {@code !=?} asks. {@code <}, {@code <=}, {@code >} and
+ * {@code >=} say what is below or above what, and ask with a {@code ?} after them.
  *
  * <p>What was said is kept as typed and written to a new ledger for every line, so a question leaves nothing behind.
  */
@@ -26,15 +27,20 @@ public final class Calculator {
             (x + y)^2          asks what something comes to
             x + y =? 2         asks whether two things are the same
             x != 0             says that two things differ, and !=? asks
+            0 < x <= 1         says what is below what, and x <? 1 asks
             2 x y              is 2*x*y, while xy is one name
+            x (y + 1)          multiplies, while x(y + 1) calls a function x
             x = 1, y = 2       says both
             $C()               says what the macro stands for; $C(j) says it of j
             $C()?              asks whether all of that is so
             $P(a, b = -a): a + b = 0, a b = 1
                                makes a macro, where b is -a if left out
 
+            f(x, y): x^2 + y   makes a function, and f(3, 4) is then 13
+
             :list              what was said so far, and what each macro said
             :macros            every macro and what it says
+            :functions         every function
             :undo              takes back the last thing said
             :clear             takes back everything
             :nolaws            uses no laws, only the lines as written; again to go back
@@ -54,6 +60,7 @@ public final class Calculator {
         final Map<String, Integer> names = new LinkedHashMap<>();
         final Map<String, Typed.Macro> macros = new LinkedHashMap<>();
         final Ordinary ordinary = new Ordinary(ledger, this::name);
+        final Above above = new Above(ledger, ordinary);
         final NoLaws noLaws = new NoLaws(ledger, this::name);
         /** Zeros that stand for a sign. */
         final Set<Integer> signs = new HashSet<>();
@@ -74,12 +81,16 @@ public final class Calculator {
 
         void say(Typed.Line line) {
             for (Typed.Item item : line.items()) {
-                if (item.differs()) {
-                    ledger.differ(item.sides().getFirst(), item.sides().getLast());
-                    continue;
-                }
                 for (int k = 1; k < item.sides().size(); k++) {
-                    ledger.equate(item.sides().get(k - 1), item.sides().get(k));
+                    int a = item.sides().get(k - 1);
+                    int b = item.sides().get(k);
+                    Typed.Sign sign = item.signs().get(k - 1);
+                    switch (sign) {
+                        case SAME -> ledger.equate(a, b);
+                        case DIFFERS -> ledger.differ(a, b);
+                        case BELOW, AT_MOST -> ledger.bound(a, b, sign.isStrict());
+                        case ABOVE, AT_LEAST -> ledger.bound(b, a, sign.isStrict());
+                    }
                 }
             }
         }
@@ -125,7 +136,7 @@ public final class Calculator {
                 return String.join("\n", typed.items().stream().map(i -> read(book, i)).toList());
             }
             if (alone > 0) {
-                return "cannot read that: some of it has an = or != and some has not";
+                return "cannot read that: some of it has an =, != or < and some has not";
             }
             long asks = typed.items().stream().filter(Typed.Item::asks).count();
             if (asks > 0 && asks < typed.items().size()) {
@@ -146,7 +157,11 @@ public final class Calculator {
                 return said.isEmpty() ? "nothing yet" : list();
             }
             case ":macros" -> {
-                return String.join("\n", book().macros.values().stream().map(Typed.Macro::text).toList());
+                return String.join("\n", book().macros.values().stream().filter(m -> !m.isFunction()).map(Typed.Macro::text).toList());
+            }
+            case ":functions" -> {
+                List<String> all = book().macros.values().stream().filter(Typed.Macro::isFunction).map(Typed.Macro::text).toList();
+                return all.isEmpty() ? "nothing yet" : String.join("\n", all);
             }
             case ":undo" -> {
                 return said.isEmpty() ? "nothing to take back" : "took back " + said.removeLast();
@@ -180,6 +195,9 @@ public final class Calculator {
         book.say(typed);
         // Lines that make two numbers one do so with or without laws, but laws can find more of them.
         String clash = laws ? book.ordinary.clash() : book.noLaws.clash();
+        if (clash == null && laws) {
+            clash = book.above.clash();
+        }
         if (clash != null) {
             return "nothing fits, so this was left out: with what was said before, " + clash;
         }
@@ -202,26 +220,51 @@ public final class Calculator {
     }
 
     private String ask(Book book, Typed.Line typed) {
-        // With a != in it, it is asked whether all of that is so.
-        boolean plain = typed.items().stream().noneMatch(Typed.Item::differs);
+        // With anything but = in it, it is asked whether all of that is so.
+        boolean plain = typed.items().stream().allMatch(i -> i.signs().stream().allMatch(s -> s == Typed.Sign.SAME));
         boolean depends = false;
+        boolean unordered = false;
         Set<String> when = new LinkedHashSet<>();
-        record Pair(int a, int b, boolean same) {}
+        record Pair(int a, int b, Typed.Sign sign) {}
         List<Pair> pairs = new ArrayList<>();
         for (Typed.Item item : typed.items()) {
             for (int k = 1; k < item.sides().size(); k++) {
-                pairs.add(new Pair(item.sides().get(k - 1), item.sides().get(k), !item.differs()));
+                pairs.add(new Pair(item.sides().get(k - 1), item.sides().get(k), item.signs().get(k - 1)));
             }
         }
         for (Pair pair : pairs) {
             int a = pair.a();
             int b = pair.b();
+            if (pair.sign().isUp() || pair.sign().isDown()) {
+                if (!laws) {
+                    return "not settled: what is above what needs the laws";
+                }
+                boolean up = pair.sign().isUp();
+                Above.Told told = book.above.isBelow(up ? a : b, up ? b : a, pair.sign().isStrict());
+                if (told.answer().nothingFits()) {
+                    return "nothing fits";
+                }
+                if (told.answer().unsettled() != null) {
+                    return "not settled: " + told.answer().unsettled();
+                }
+                Set<String> only = new LinkedHashSet<>(book.ordinary.when(a, b));
+                only.addAll(told.real());
+                if (!told.answer().possible().contains(true)) {
+                    return "no" + (only.isEmpty() ? "" : ", if " + String.join(" and ", only));
+                }
+                unordered |= !told.answer().isSettled();
+                when.addAll(only);
+                continue;
+            }
             Answer<Boolean> same = laws ? book.turns.same(a, b).map(s -> Answer.of(Set.of(s))).orElseGet(() -> book.ordinary.same(a, b))
                     : book.noLaws.same(a, b);
+            if (laws && same.unsettled() == null && same.possible().size() == 2) {
+                same = book.above.same(a, b);
+            }
             if (same.nothingFits()) {
                 return "nothing fits";
             }
-            if (same.isSettled() && !same.possible().contains(pair.same())) {
+            if (same.isSettled() && !same.possible().contains(pair.sign() == Typed.Sign.SAME)) {
                 List<String> only = laws ? book.ordinary.when(a, b) : List.of();
                 return (plain ? "different" : "no") + (only.isEmpty() ? "" : ", if " + String.join(" and ", only));
             }
@@ -233,7 +276,7 @@ public final class Calculator {
                 when.addAll(book.ordinary.when(a, b));
             }
         }
-        return depends ? "not settled: they can be the same or different"
+        return unordered ? "not settled: it can be so or not" : depends ? "not settled: they can be the same or different"
                 : (plain ? "same" : "yes") + (when.isEmpty() ? "" : ", if " + String.join(" and ", when));
     }
 
@@ -255,10 +298,17 @@ public final class Calculator {
         if (turned.isPresent()) {
             return turned.get();
         }
-        Ordinary.Found found = book.ordinary.solve(x);
+        Ordinary.Found all = book.ordinary.solve(x);
+        Ordinary.Found found = book.above.narrow(x, all);
         String when = found.when().isEmpty() ? "" : ", if " + String.join(" and ", found.when());
         boolean byNames = found.kind() == Ordinary.Kind.TERMS && book.readings.isPlain(x);
-        if (!byNames && found.kind() != Ordinary.Kind.ORDERED && found.kind() != Ordinary.Kind.NOTHING) {
+        if (found != all && found.values().stream().noneMatch(v -> v.endsWith("real"))) {
+            Optional<String> shown = book.readings.show(x, all.values().stream().filter(v -> !v.endsWith("real")).toList(), found.values());
+            if (shown.isPresent()) {
+                return shown.get() + when;
+            }
+        }
+        if (found == all && !byNames && found.kind() != Ordinary.Kind.ORDERED && found.kind() != Ordinary.Kind.NOTHING) {
             Answer<Readings.Reading> read = book.readings.read(x);
             if (read.unsettled() == null && !read.nothingFits()
                     && !(found.kind() == Ordinary.Kind.NUMBERS && book.readings.isNamed(x))) {

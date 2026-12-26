@@ -152,6 +152,19 @@ public final class Readings {
             : String.join(" or ", a.possible().stream().sorted(ORDER).map(Reading::toString).toList());
     }
 
+    /**
+     * The same, but only those of its real values that are left in {@code some}, where {@code all} has every one of them. Both go down from the
+     * greatest. Empty if these are not the same values as were found here.
+     */
+    Optional<String> show(int x, List<String> all, List<String> some) {
+        Answer<Reading> a = read(x);
+        List<Reading> real = a.possible().stream().filter(r -> size(r) != null).sorted(ORDER).toList();
+        if (a.unsettled() != null || real.size() != all.size()) {
+            return Optional.empty();
+        }
+        return Optional.of(String.join(" or ", some.stream().map(v -> real.get(all.indexOf(v)).toString()).toList()));
+    }
+
     /** Greatest first, and last what is no real number. */
     private static final Comparator<Reading> ORDER = Comparator.comparing(Readings::size, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(Reading::exact);
