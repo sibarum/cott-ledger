@@ -188,6 +188,8 @@ public final class Ordinary {
     private static final int MIN_FOR_AREA = 4;
     /** Unknowns that are an area ({@link Areas}), and how large. Such a number is ordinary, though what the lines say it is made of is not. */
     private final Map<Integer, Interval> areas = new TreeMap<>();
+    /** Which of them are exactly so many of another. */
+    private final List<Areas.Same> sameAreas = new ArrayList<>();
 
 
     // ---- what the ledger came to ----
@@ -240,6 +242,9 @@ public final class Ordinary {
     private static final int MAX_WHOLES = 4;
     /** What is known to be a whole number, by what was left over. */
     private final List<Value> wholes = new ArrayList<>();
+    /** Where entries are, for those of which that is known. */
+    private final Map<Integer, Places.Place> places = new HashMap<>();
+    private final Set<Integer> placing = new HashSet<>();
 
     public Ordinary(Ledger ledger) {
         this(ledger, id -> "#" + id);
@@ -299,10 +304,33 @@ public final class Ordinary {
             }
             Poly apart = a.top().times(b.bottom()).minus(b.top().times(a.bottom()));
             return Basis.vanishes(apart, left) ? Answer.of(Set.of(true))
-                    : never(apart, left, sides) ? Answer.of(Set.of(false)) : Answer.of(EITHER);
+                    : never(apart, left, sides) || isApart(apart) ? Answer.of(Set.of(false)) : isNone(apart, left) ? Answer.of(Set.of(true)) : Answer.of(EITHER);
         } catch (Algebra.TooLarge e) {
             return Answer.unsettled(EITHER, e.getMessage());
         }
+    }
+
+    /** Whether it is zero because only so many numbers fit, and where it is shows that it is no other of them. */
+    private boolean isNone(Poly p, List<Poly> left) {
+        Places.Place is = place(p);
+        if (is == null || !is.isNone()) {
+            return false;
+        }
+        int it = Basis.SPARE - 1;
+        List<Poly> all = new ArrayList<>(left);
+        all.add(Poly.variable(it).minus(p));
+        Poly only = only(all, it).orElse(null);
+        if (only == null || !only.part(it, 0).isZero()) {
+            return false;
+        }
+        // z times q(z) is zero, and q is not zero near it.
+        Poly rest = Basis.divide(once(only, it), Poly.variable(it));
+        Places.Place at = Places.Place.of(Rational.ZERO);
+        for (int k = rest.degree(it); k >= 0; k--) {
+            Poly part = rest.part(it, k);
+            at = at.times(is).plus(Places.Place.of(part.isZero() ? Rational.ZERO : part.number()));
+        }
+        return at.isSome();
     }
 
     /** What has to be other than zero for an answer about these entries. Empty if nothing does. */
@@ -391,10 +419,176 @@ public final class Ordinary {
         return new Shapes(found, all, names, fits, powers, counted);
     }
 
-    /** The root of a positive number is the positive one. */
+    /** The root of a positive number is the positive one. If the exponent is not known to be real the power can be anything. */
     private boolean isPositiveRoot(int id) {
-        return id >= 0 && ledger.entry(id) instanceof Entry.Acted a && value(a.value()) != null
+        return id >= 0 && ledger.entry(id) instanceof Entry.Acted a && value(a.value()) != null && value(a.number()) != null && value(a.number()).isNumber()
                 && value(a.value()).isNumber() && value(a.value()).number().signum() > 0;
+    }
+
+    /** Whether anything is known to be a whole number. */
+    boolean hasWholes() {
+        build();
+        return clash == null && tooLarge == null && !wholes.isEmpty();
+    }
+
+    // ---- where parts of a turn are ----
+
+    /** Where a number written with roots and powers of -1 is, or {@code null} if there is anything else in it. */
+    private Places.Place place(Poly p) {
+        Places.Place out = Places.Place.of(Rational.ZERO);
+        for (var term : p.terms().entrySet()) {
+            Places.Place product = Places.Place.of(term.getValue());
+            for (var of : term.getKey().entrySet()) {
+                Places.Place is = place(of.getKey());
+                for (int n = 0; is != null && n < of.getValue(); n++) {
+                    product = product.times(is);
+                }
+                if (is == null) {
+                    return null;
+                }
+            }
+            out = out.plus(product);
+        }
+        return out;
+    }
+
+    private Places.Place place(int id) {
+        if (id < 0 || id >= ledger.size()) {
+            return null;
+        }
+        Places.Place known = places.get(id);
+        if (known != null || !placing.add(id)) {
+            return known;
+        }
+        try {
+            Turns.Base is = turns.asBase(id).orElse(null);
+            for (int other = 0; is == null && ledger.entry(id) instanceof Entry.Unknown && other < ledger.size(); other++) {
+                is = find(other) == find(id) ? turns.asBase(other).orElse(null) : null;
+            }
+            Places.Place turned = is == null ? null : Places.of(is.turn().times(Rational.of(2)));
+            Interval size = turned == null || is.size().isZero() ? null
+                    : is.degree() == 1 ? Interval.of(is.size(), Places.BITS)
+                    : Powers.power(Interval.of(is.size(), Places.BITS), Interval.of(Rational.of(1, is.degree()), Places.BITS));
+            Places.Place out = size != null ? turned.times(new Places.Place(size, Interval.of(Rational.ZERO, Places.BITS)))
+                    : is == null ? solved(id, zero) : null;
+            if (out == null && ledger.entry(id) instanceof Entry.Acted a && isPower(id) && value(a.number()).isNumber() && value(a.value()).isNumber()
+                    && value(a.value()).number().signum() > 0) {
+                // The base is a number by what the lines say.
+                Interval root = Powers.power(Interval.of(value(a.value()).number(), Places.BITS), Interval.of(value(a.number()).number(), Places.BITS));
+                out = root == null ? null : new Places.Place(root, Interval.of(Rational.ZERO, Places.BITS));
+            }
+            if (out != null) {
+                places.put(id, out);
+            }
+            return out;
+        } finally {
+            placing.remove(id);
+        }
+    }
+
+    /** Where an unknown is if the lines say it by others of which that is known. */
+    private Places.Place solved(int id, List<Poly> lines) {
+        // It is said by those that are known by themselves, if it can be.
+        TreeSet<Integer> open = new TreeSet<>();
+        lines.forEach(p -> open.addAll(p.variables()));
+        open.removeIf(v -> v == id || v < ledger.size() && v >= 0 && turns.asBase(v).isPresent());
+        for (Poly p : new Basis(lines, List.of(List.of(id), List.copyOf(open))).polys()) {
+            if (p.degree(id) == 1) {
+                Places.Place by = place(p.part(id, 1));
+                Places.Place rest = by == null || !by.isSome() ? null : place(p.part(id, 0).scale(Rational.of(-1)));
+                Places.Place out = rest == null ? null : rest.over(by);
+                if (out != null) {
+                    return out;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Open powers of -1 of which it is known where they are, and for how many halves of a turn that is, from 0 to 2. */
+    Map<Integer, Interval> turned() {
+        build();
+        Map<Integer, Interval> out = new TreeMap<>();
+        for (int id = 0; id < ledger.size() && clash == null && tooLarge == null; id++) {
+            if (isPower(id) && ledger.entry(id) instanceof Entry.Acted a && !value(a.number()).isNumber() && Map.of(Powers.TURN, Rational.of(1, 2)).equals(madeOf(a.value()))) {
+                Places.Place at = solved(id, zero);
+                if (at != null) {
+                    out.put(id, at.halves());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Whether it is certainly not zero, by where it is. */
+    private boolean isApart(Poly p) {
+        Places.Place is = place(p);
+        return is != null && is.isSome();
+    }
+
+    /** Of the numbers that fit, the one that it is, if where it is shows that. */
+    Found placed(int x, Found found) {
+        Value v = clash != null || tooLarge != null ? null : value(x);
+        if (found.kind() != Kind.NUMBERS || found.values().size() < 2 || v == null) {
+            return found;
+        }
+        Places.Place top = place(v.top());
+        Places.Place bottom = place(v.bottom());
+        if (top == null || bottom == null || !bottom.isSome()) {
+            return found;
+        }
+        List<String> real = found.values().stream().filter(s -> !s.endsWith("real")).toList();
+        for (String s : real) {
+            // Those that are no fractions are shown to so many digits.
+            Rational r = fraction(s);
+            Places.Place apart = top.plus(bottom.times(Places.Place.of(r.negate())));
+            boolean near = real.stream().filter(o -> !o.equals(s)).allMatch(o -> top.plus(bottom.times(Places.Place.of(fraction(o).negate()))).isSome());
+            if (near && isShown(s) ? isNear(apart, r) : apart.isNone()) {
+                return new Found(found.kind(), List.of(s), found.where(), found.when());
+            }
+        }
+        return found;
+    }
+
+    /** The polynomial in 0 with the fewest powers that this is a zero of, or {@code null} if none was found. */
+    Poly least(int x) {
+        Value v = value(x);
+        int it = Basis.SPARE - 1;
+        List<Poly> all = new ArrayList<>(left(sides(List.of(v))));
+        all.add(Poly.variable(it).times(v.bottom()).minus(v.top()));
+        Poly only = only(all, it).filter(p -> p.degree(it) <= MAX_DEGREE).orElse(null);
+        if (only == null) {
+            return null;
+        }
+        Poly out = Poly.ZERO;
+        only = once(only, it);
+        for (Rational r : fractions(only, it)) {
+            only = Basis.divide(only, Poly.variable(it).minus(Poly.of(r)));
+        }
+        for (int k = 0; k <= only.degree(it); k++) {
+            out = out.plus(only.part(it, k).times(Poly.variable(0).power(k)));
+        }
+        return out;
+    }
+
+    private static Rational fraction(String text) {
+        String[] parts = text.split("/");
+        if (parts.length == 2) {
+            return new Rational(new BigInteger(parts[0]), new BigInteger(parts[1]));
+        }
+        BigDecimal d = new BigDecimal(text);
+        return d.scale() <= 0 ? new Rational(d.toBigIntegerExact(), BigInteger.ONE) : new Rational(d.unscaledValue(), BigInteger.TEN.pow(d.scale()));
+    }
+
+    private static boolean isShown(String text) {
+        return text.contains(".") || text.contains("E");
+    }
+
+    private static boolean isNear(Places.Place apart, Rational r) {
+        // Twelve digits are shown.
+        Rational within = r.abs().plus(Rational.of(1, 1000)).times(Rational.of(1, 1_000_000_000L));
+        BigInteger most = Interval.of(within, Places.BITS).high();
+        return java.util.stream.Stream.of(apart.across(), apart.up()).allMatch(i -> i.low().abs().max(i.high().abs()).compareTo(most) < 0);
     }
 
     private static Fits fits(Poly p, int x, boolean positive) {
@@ -770,7 +964,8 @@ public final class Ordinary {
     }
 
     /** The polynomial with each of its zeros once. */
-    private static Poly once(Poly p, int x) {
+    static Poly once(Poly p, int x) {
+
         Map<Map<Integer, Integer>, Rational> slope = new HashMap<>();
         for (int k = 1; k <= p.degree(x); k++) {
             Rational c = p.part(x, k).number().times(Rational.of(k));
@@ -781,7 +976,7 @@ public final class Ordinary {
         return Basis.divide(p, Basis.gcd(p, new Poly(slope)));
     }
 
-    private static RealRoots roots(Poly p, int x) {
+    static RealRoots roots(Poly p, int x) {
         List<Form> parts = new ArrayList<>();
         for (int k = 0; k <= p.degree(x); k++) {
             parts.add(Form.of(p.part(x, k).number()));
@@ -878,7 +1073,7 @@ public final class Ordinary {
         Basis basis = new Basis(zero);
         Set<Poly> seen = new HashSet<>();
         for (Poly side : bases(sides)) {
-            if (never(side, zero) || !seen.add(basis.reduce(side)) || isNotZero.test(side)) {
+            if (never(side, zero) || !seen.add(basis.reduce(side)) || isApart(side) || isNotZero.test(side)) {
                 continue;
             }
             Poly p = side;
@@ -943,7 +1138,9 @@ public final class Ordinary {
         }
         built = now;
         fixed = null;
+        places.clear();
         areas.clear();
+        sameAreas.clear();
         work();
         if (clash == null && tooLarge == null && loose.size() >= MIN_FOR_AREA) {
             areas.putAll(found());
@@ -952,6 +1149,105 @@ public final class Ordinary {
                 work();
             }
         }
+    }
+
+    /**
+     * Whether two different numbers were said to be the same. What is made of numbers and nothing else is one number, whatever laws hold for
+     * the unknowns: {@code 2^(1/2)} is about 1.41 and not 3. An unknown that was said to be such a number is that one.
+     */
+    private boolean isTwoNumbers() {
+        Map<Integer, Places.Place> is = new HashMap<>();
+        Map<Integer, Rational> exact = new HashMap<>();
+        Set<Integer> done = new HashSet<>();
+        for (boolean changed = true; changed;) {
+            changed = false;
+            for (int id = 0; id < ledger.size(); id++) {
+                Rational r = exact(id, exact);
+                Places.Place at = done.contains(id) ? null : r != null ? Places.Place.of(r) : place(id, is, exact);
+                if (at == null) {
+                    continue;
+                }
+                done.add(id);
+                changed = true;
+                Places.Place other = is.putIfAbsent(find(id), at);
+                if (other != null && other.plus(at.times(Places.Place.of(Rational.of(-1)))).isSome()) {
+                    return true;
+                }
+                if (r != null) {
+                    exact.putIfAbsent(find(id), r);
+                }
+            }
+        }
+        return false;
+    }
+
+    /** The fraction that an entry is made to be by its parts, if those are fractions, or {@code null}. */
+    private Rational exact(int id, Map<Integer, Rational> known) {
+        return switch (ledger.entry(id)) {
+            case Entry.Whole w -> new Rational(w.value(), BigInteger.ONE);
+            case Entry.Closed c -> table(symbol(c.op()), known.get(find(c.left())), known.get(find(c.right())), false);
+            case Entry.Completed c -> table(symbol(c.op()), known.get(find(c.total())), known.get(find(c.side())), true);
+            case Entry.Acted a when a.join() == Op.ADD -> table(Symbol.MUL, known.get(find(a.number())), known.get(find(a.value())), false);
+            default -> null;
+        };
+    }
+
+    private static Rational table(Symbol symbol, Rational a, Rational b, boolean back) {
+        if (a == null || b == null || back && symbol == Symbol.MUL && b.isZero()) {
+            return null;
+        }
+        Rational out = symbol == Symbol.ADD ? back ? a.minus(b) : a.plus(b) : back ? a.over(b) : a.times(b);
+        return Math.max(out.num().bitLength(), out.den().bitLength()) > MAX_NUMBER_POWER ? null : out;
+    }
+
+    /** Where an entry is by where its parts are, or {@code null} if that is not known. */
+    private Places.Place place(int id, Map<Integer, Places.Place> known, Map<Integer, Rational> exact) {
+        return switch (ledger.entry(id)) {
+            case Entry.Closed c -> joined(c.op(), known.get(find(c.left())), known.get(find(c.right())), false);
+            case Entry.Completed c -> joined(c.op(), known.get(find(c.total())), known.get(find(c.side())), true);
+            case Entry.Acted a when a.join() == Op.ADD -> joined(Op.MUL, known.get(find(a.number())), known.get(find(a.value())), false);
+            case Entry.Acted a -> known.get(find(a.value())) == null || known.get(find(a.number())) == null ? null
+                    : raised(known.get(find(a.value())), known.get(find(a.number())), exact.get(find(a.number())));
+            default -> null;
+        };
+    }
+
+    private static Places.Place joined(Op op, Places.Place a, Places.Place b, boolean back) {
+        if (a == null || b == null) {
+            return null;
+        }
+        return op == Op.ADD ? a.plus(back ? b.times(Places.Place.of(Rational.of(-1))) : b) : back ? a.over(b) : a.times(b);
+    }
+
+    /** From the shortest way round to the base. {@code n} is the exponent if it is a fraction. */
+    private static Places.Place raised(Places.Place base, Places.Place exponent, Rational n) {
+        if (n != null && n.den().equals(BigInteger.ONE) && n.abs().num().compareTo(BigInteger.valueOf(MAX_ROOT)) <= 0) {
+            Places.Place out = Places.Place.of(Rational.ONE);
+            for (int k = n.abs().num().intValue(); k > 0; k--) {
+                out = out.times(base);
+            }
+            return n.signum() < 0 ? Places.Place.of(Rational.ONE).over(out) : out;
+        }
+        Interval none = Interval.of(Rational.ZERO, Places.BITS);
+        if (!base.up().equals(none) || !exponent.up().equals(none)) {
+            return null;
+        }
+        boolean below = base.across().high().signum() < 0;
+        Places.Place turned = below ? n == null ? null : Places.of(n) : Places.Place.of(Rational.ONE);
+        Interval size = turned == null ? null : Powers.power(below ? base.across().negate() : base.across(), exponent.across());
+        return size == null ? null : turned.times(new Places.Place(size, none));
+    }
+
+    /** Whether a power of a number other than zero was said to be zero, which none is. */
+    private boolean hasNoPower() {
+        for (int id = 0; id < ledger.size(); id++) {
+            Rational is = numbers.get(find(id));
+            if (is != null && is.isZero() && isPower(id) && value(((Entry.Acted) ledger.entry(id)).value()).isNumber()
+                    && !value(((Entry.Acted) ledger.entry(id)).value()).top().isZero()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void work() {
@@ -963,6 +1259,9 @@ public final class Ordinary {
             while (!attempt()) {
                 // Something more was found not to be ordinary, so what rested on it is worked out again.
             }
+            if (clash == null && (hasNoPower() || isTwoNumbers())) {
+                clash = Above.CLASH;
+            }
         } catch (Algebra.TooLarge e) {
             tooLarge = e.getMessage();
         }
@@ -970,9 +1269,11 @@ public final class Ordinary {
 
     private Map<Integer, Interval> found() {
         try {
-            Map<Integer, Interval> out = new Areas(rules, Map.of()).numbers();
+            Areas all = new Areas(rules, Map.of());
+            Map<Integer, Interval> out = all.numbers();
             out.keySet().retainAll(loose);
             out.keySet().removeIf(id -> !(ledger.entry(id) instanceof Entry.Unknown));
+            all.same().stream().filter(s -> out.containsKey(s.letter()) && (s.other() < 0 || out.containsKey(s.other()))).forEach(sameAreas::add);
             return out;
         } catch (Algebra.TooLarge e) {
             return Map.of();
@@ -1126,7 +1427,9 @@ public final class Ordinary {
                 case Entry.Whole w -> number(id, new Rational(w.value(), BigInteger.ONE));
                 case Entry.Closed c -> node(symbol(c.op()), c.left(), c.right(), id);
                 case Entry.Completed c -> node(symbol(c.op()), id, c.side(), c.total());
-                case Entry.Acted a when a.join() == Op.MUL && isTurned(a) -> { }
+                // Whatever the exponent is.
+                case Entry.Acted a when a.join() == Op.MUL && turns.asBase(a.value())
+                        .filter(b -> b.size().equals(Rational.ONE) && b.turn().isZero()).isPresent() -> number(id, Rational.ONE);
                 case Entry.Acted a -> node(a.join() == Op.ADD ? Symbol.ACT_ADD : Symbol.ACT_MUL, a.number(), a.value(), id);
                 case Entry.Opened o -> {
                     if (o.first()) {
@@ -1282,6 +1585,9 @@ public final class Ordinary {
                 Value n = value(a.number());
                 if (mixed(a.value()) == null || mixed(a.number()) == null) {
                     yield null;
+                }
+                if (n == null && isOne(a.value())) {
+                    yield new Mixed(Words.ONE, mixed(a.number()).sides(), mixed(a.number()).from());
                 }
                 if (n == null && value(a.value()) != null && madeOf(a.value()) != null) {
                     // It is something of its own, and what it has to do with others is in the lines ({@link #orderedPowers}).
@@ -1660,6 +1966,7 @@ public final class Ordinary {
             }
             case Entry.Completed c -> over(id, value(c.total()), value(c.side()));
             case Entry.Acted a when a.join() == Op.ADD -> close(Op.MUL, value(a.number()), value(a.value()));
+            case Entry.Acted a when isOne(a.value()) && value(a.number()) != null -> value(a.value()).with(Poly.ONE, Poly.ONE, value(a.number()));
             case Entry.Acted a -> power(id, value(a.value()), value(a.number()));
         };
     }
@@ -1747,6 +2054,12 @@ public final class Ordinary {
             Ledger.Difference d = ledger.differences().get(k);
             differ(out, value(d.left()), value(d.right()), d, -1 - k);
         }
+        for (Areas.Same s : sameAreas) {
+            if (value(s.letter()) != null && (s.other() < 0 || value(s.other()) != null)) {
+                Value other = s.other() < 0 ? Value.of(Poly.ZERO) : value(s.other());
+                line(out, value(s.letter()), other.as(other.top().scale(s.times()), other.bottom()), s.letter());
+            }
+        }
         rests(out);
         powers(out);
         return out;
@@ -1769,6 +2082,7 @@ public final class Ordinary {
      */
     private void rests(List<Line> out) {
         wholes.clear();
+        wholes.addAll(turnsBetween(out));
         List<Ledger.Rest> all = ledger.rests().stream().filter(r -> value(r.total()) != null && value(r.side()) != null && value(r.rest()) != null
                 && !value(r.side()).top().isZero()).toList();
         Basis basis = all.isEmpty() ? null : sure(out);
@@ -1777,6 +2091,7 @@ public final class Ordinary {
         }
         List<Value> parts = new ArrayList<>();
         Set<Integer> names = new TreeSet<>();
+        wholes.forEach(w -> names.addAll(w.variables()));
         for (Ledger.Rest r : all) {
             Value a = value(r.total());
             Value b = value(r.side());
@@ -1819,6 +2134,61 @@ public final class Ordinary {
         }
     }
 
+    /** Powers of -1 that are the same are a whole number of turns apart: after {@code (-1)^h = -1}, {@code (h - 1)/2} is whole. */
+    private List<Value> turnsBetween(List<Line> lines) {
+        List<Integer> all = new ArrayList<>();
+        List<Value> turned = new ArrayList<>();
+        boolean open = false;
+        for (int id = 0; id < ledger.size(); id++) {
+            Map<Object, Rational> of = isPower(id) ? madeOf(((Entry.Acted) ledger.entry(id)).value()) : null;
+            if (of != null && of.keySet().equals(Set.of(Powers.TURN))) {
+                Value exponent = value(((Entry.Acted) ledger.entry(id)).number());
+                all.add(id);
+                turned.add(exponent.as(exponent.top().scale(of.get(Powers.TURN)), exponent.bottom()));
+                open |= !exponent.isNumber();
+            }
+        }
+        Basis basis = !open || all.size() > Powers.MAX_POWERS ? null : sure(lines);
+        if (basis == null) {
+            return List.of();
+        }
+        List<Value> out = new ArrayList<>();
+        for (int k = 0; k < all.size(); k++) {
+            Poly it = basis.reduce(Poly.variable(all.get(k)));
+            for (int j = -1; j < k; j++) {
+                Poly other = j < 0 ? Poly.ONE : basis.reduce(Poly.variable(all.get(j)));
+                // The other way round is half a turn more.
+                Rational more = it.equals(other) ? Rational.ZERO : it.equals(other.scale(Rational.of(-1))) ? Rational.of(1, 2) : null;
+                Value from = j < 0 ? Value.of(Poly.ZERO) : turned.get(j);
+                if (more == null) {
+                    continue;
+                }
+                Value apart = close(Op.ADD, turned.get(k), close(Op.ADD, from.as(from.top().scale(Rational.of(-1)), from.bottom()), Value.of(Poly.of(more))));
+                Value whole = shorter(apart);
+                if (!whole.isNumber() && out.stream().noneMatch(w -> w.key().equals(whole.key()))) {
+                    out.add(whole);
+                }
+                break;
+            }
+            // It may come to a part of a turn that is not written anywhere.
+            Rational part = turned.get(k).isNumber() || it.isNumber() ? null : part(all.get(k), basis.polys());
+            if (part != null) {
+                Value whole = shorter(close(Op.ADD, turned.get(k), Value.of(Poly.of(part.times(Rational.of(-1, 2))))));
+                if (out.stream().noneMatch(w -> w.key().equals(whole.key()))) {
+                    out.add(whole);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The {@code n} for which the lines make this power the same as {@code (-1)^n}, from 0 to less than 2, or {@code null}. */
+    private Rational part(int id, List<Poly> lines) {
+        Places.Place at = solved(id, lines);
+        Poly only = at == null ? null : only(lines, id).orElse(null);
+        return only == null || only.degree(id) > MAX_DEGREE ? null : Places.halves(only.scale(Rational.ONE.over(only.part(id, only.degree(id)).number())), id, at);
+    }
+
     /** For a side that was said to be above zero. */
     private static Value ratio(Value a, Value b) {
         return a.with(a.top().times(b.bottom()), a.bottom().times(b.top()), b);
@@ -1859,19 +2229,9 @@ public final class Ordinary {
     /** A power that is not worked out, what its base is made of and how often, and its exponent. */
     private record Power(int id, Map<Object, Rational> of, Value exponent) {}
 
-    /**
-     * Whether the base turned other than its value says, as {@code (-3)^2} did and 9 did not. So one power of it can be other than that of the same
-     * number. If the exponent is a number, that was seen to when it was written ({@link Turns#power}).
-     */
-    private boolean isTurned(Entry.Acted a) {
-        if (turns.asBase(a.number()).isPresent()) {
-            return false;
-        }
-        return turns.asBase(a.value()).filter(b -> !b.size().isZero()).filter(b -> {
-            Rational twice = b.turn().times(Rational.of(2));
-            boolean one = b.size().equals(Rational.ONE) && b.degree() == 1;
-            return twice.den().equals(BigInteger.ONE) && !(twice.num().testBit(0) ? twice.equals(Rational.ONE) : one ? twice.equals(Rational.of(2)) : twice.isZero());
-        }).isPresent();
+    /** Whether every power of this is 1. */
+    private boolean isOne(int base) {
+        return value(base) != null && value(base).isNumber() && value(base).number().equals(Rational.ONE);
     }
 
     /** What the base is made of, or {@code null} if nothing is known of a power of it. */
@@ -2052,12 +2412,16 @@ public final class Ordinary {
 
     /** {@code base^(p/q)} is some value whose {@code q}th power is {@code base^p}. */
     private void root(List<Line> out, int id, Value base, Value exponent) {
-        if (!exponent.isNumber()) {
+        if (base == null || exponent == null || !exponent.isNumber()) {
             return;
         }
         Rational n = exponent.number();
         if (n.den().equals(BigInteger.ONE) || n.den().compareTo(BigInteger.valueOf(MAX_ROOT)) > 0
                 || n.abs().num().compareTo(BigInteger.valueOf(MAX_ROOT)) > 0) {
+            return;
+        }
+        if (base.isNumber() && base.number().equals(Rational.of(-1))) {
+            line(out, Value.of(Places.smallest(n, id)), Value.of(Poly.ZERO), id);
             return;
         }
         int p = n.abs().num().intValue();

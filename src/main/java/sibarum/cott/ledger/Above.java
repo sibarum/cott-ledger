@@ -111,7 +111,7 @@ final class Above {
         }
         try {
             Known known = new Known();
-            return known.isOff() || known.news || !known.canBeWhole(null, null) || known.noneIsLeft() || known.clashes(known.claims, Set.of()) ? CLASH : null;
+            return known.isOff() || known.news || known.elsewhere || !known.canBeWhole(null, null) || known.noneIsLeft() || known.clashes(known.claims, Set.of()) ? CLASH : null;
         } catch (Algebra.TooLarge e) {
             return null;
         }
@@ -154,7 +154,7 @@ final class Above {
 
     /** What an entry is, if that follows from its being whole or from a power of it, or {@code null}. */
     Ordinary.Found number(int x, String text) {
-        if (ordinary.clash() != null || ledger.rests().isEmpty() && !ordinary.hasOpenPowers()) {
+        if (ordinary.clash() != null || !ordinary.hasWholes() && ledger.rests().isEmpty() && !ordinary.hasOpenPowers()) {
             return null;
         }
         try {
@@ -183,7 +183,7 @@ final class Above {
 
     /** Whether two entries are the same because neither is above the other, or differ because one is. */
     Answer<Boolean> same(int x, int y) {
-        if (!ledger.rests().isEmpty()) {
+        if (ordinary.hasWholes()) {
             try {
                 Known known = new Known(x, y);
                 if (known.of(x) != null && known.of(y) != null && known.isBetween(known.of(x).minus(known.of(y)))) {
@@ -212,7 +212,8 @@ final class Above {
     }
 
     /** Without the numbers that are too high or too low. */
-    Ordinary.Found narrow(int x, Ordinary.Found found) {
+    Ordinary.Found narrow(int x, Ordinary.Found all) {
+        Ordinary.Found found = ordinary.placed(x, all);
         if (nothingSaid() || found.kind() != Ordinary.Kind.NUMBERS || found.values().size() < 2) {
             return found;
         }
@@ -267,6 +268,10 @@ final class Above {
         private final List<Words> wholes;
         final List<Claim> claims = new ArrayList<>();
         final Areas areas;
+        /** Whether a power of -1 is not where its exponent says. */
+        private boolean elsewhere;
+        /** Unknowns that are known by how far a power of -1 turned. */
+        private final Set<Integer> byTurns = new TreeSet<>();
         /** Whether something that no number fits was said to be above or below another. */
         boolean news;
 
@@ -276,7 +281,7 @@ final class Above {
                 ids.add(id);
             }
             ledger.bounds().forEach(b -> ids.addAll(List.of(b.low(), b.high())));
-            if (!ledger.rests().isEmpty()) {
+            if (ordinary.hasWholes()) {
                 ledger.differences().forEach(d -> ids.addAll(List.of(d.left(), d.right())));
             }
             Map<Integer, Interval> found = ordinary.areas();
@@ -298,6 +303,7 @@ final class Above {
             Map<Integer, Interval> sizes = numbers(found);
             areas = new Areas(rules, sizes);
             powers.keySet().stream().filter(sizes::containsKey).forEach(id -> between(Words.of(Poly.variable(id)), sizes.get(id)));
+            byTurns.forEach(id -> between(Words.of(Poly.variable(id)), sizes.get(id)));
             ledger.rests().stream().map(Ledger.Rest::rest).filter(sizes::containsKey).forEach(id -> between(Words.of(Poly.variable(id)), sizes.get(id)));
             found.forEach((id, is) -> {
                 if (of(id) != null) {
@@ -347,6 +353,7 @@ final class Above {
                     }
                 }
             });
+            turned(out, said);
             // One may be made of others.
             for (int before = -1; before != out.size();) {
                 before = out.size();
@@ -360,7 +367,9 @@ final class Above {
                     Areas sizes = new Areas(Rules.NONE, out);
                     Interval base = sizes.value(p.base());
                     Interval exponent = sizes.value(p.exponent());
-                    Interval is = base == null || exponent == null ? null : Powers.power(base, exponent);
+                    // Whatever is above zero, zero to that power is zero.
+                    Interval is = p.base().isZero() && isAbove(p.exponent(), said) == 1 ? Interval.of(Rational.ZERO, Areas.BITS)
+                            : base == null || exponent == null ? null : Powers.power(base, exponent);
                     if (is != null) {
                         out.putIfAbsent(id, is);
                     }
@@ -386,7 +395,73 @@ final class Above {
                     later.clear();
                 }
             }
+            // Now that all are known, whether they agree.
+            turned(out, said);
             return out;
+        }
+
+        /** What an exponent of -1 is, if it is known where that power is and only one so many turns on is left. */
+        private void turned(Map<Integer, Interval> out, List<Fact> said) {
+            if (powers.isEmpty()) {
+                return;
+            }
+            ordinary.turned().forEach((id, halves) -> {
+                Words exponent = powers.containsKey(id) ? powers.get(id).exponent() : Words.ZERO;
+                Set<Integer> in = exponent.unknowns();
+                Interval is = in.isEmpty() ? null : new Areas(Rules.NONE, out).value(exponent);
+                if (is != null) {
+                    // Some whole number of turns has to lie between them.
+                    Rational two = Rational.of(2);
+                    BigInteger from = Turns.floor(end(is.low(), is).minus(end(halves.high(), halves)).over(two).negate()).negate();
+                    elsewhere |= from.compareTo(Turns.floor(end(is.high(), is).minus(end(halves.low(), halves)).over(two))) > 0;
+                }
+                if (in.size() != 1 || out.containsKey(in.iterator().next())) {
+                    return;
+                }
+                int x = in.iterator().next();
+                Words it = Words.of(Poly.variable(x));
+                Times by = times(exponent, it);
+                Rational[] ends = by == null ? null : ends(said, it);
+                if (ends == null || ends[0] == null || ends[1] == null) {
+                    return;
+                }
+                Rational a = by.by().times(ends[0]).plus(by.more());
+                Rational b = by.by().times(ends[1]).plus(by.more());
+                Rational least = a.compareTo(b) < 0 ? a : b;
+                Rational most = a.compareTo(b) < 0 ? b : a;
+                Rational low = end(halves.low(), halves);
+                Rational high = end(halves.high(), halves);
+                Rational two = Rational.of(2);
+                // The first that is not below what is left, and the last that is not above.
+                BigInteger from = Turns.floor(least.minus(high).over(two).negate()).negate();
+                BigInteger to = Turns.floor(most.minus(low).over(two));
+                elsewhere |= from.compareTo(to) > 0;
+                if (from.equals(to)) {
+                    Rational on = new Rational(from, BigInteger.ONE).times(two).minus(by.more());
+                    Rational p = low.plus(on).over(by.by());
+                    Rational q = high.plus(on).over(by.by());
+                    out.put(x, Areas.interval(p.compareTo(q) < 0 ? p : q, p.compareTo(q) < 0 ? q : p));
+                    byTurns.add(x);
+                }
+            });
+        }
+
+        /** The least and the greatest that the facts leave for it, each {@code null} if there is none. */
+        private static Rational[] ends(List<Fact> facts, Words it) {
+            Rational low = null;
+            Rational high = null;
+            for (Fact f : facts) {
+                Times t = times(f.over(), it);
+                if (t != null) {
+                    Rational end = t.more().negate().over(t.by());
+                    if (t.by().signum() > 0) {
+                        low = low == null || end.compareTo(low) > 0 ? end : low;
+                    } else {
+                        high = high == null || end.compareTo(high) < 0 ? end : high;
+                    }
+                }
+            }
+            return new Rational[] {low, high};
         }
 
         private boolean isNew(int id) {
@@ -441,6 +516,8 @@ final class Above {
         private List<Words> sides(List<Claim> claims) {
             Set<Words> out = new LinkedHashSet<>();
             claims.forEach(c -> out.addAll(List.of(c.low(), c.high())));
+            // What is whole is real.
+            out.addAll(wholes);
             out.removeIf(Words::isNumber);
             List<Words> mixed = out.stream().filter(w -> !w.isOrdinary()).limit(MAX_ATOMS / 2).toList();
             for (Words a : mixed) {
@@ -597,19 +674,9 @@ final class Above {
                 if (is == null) {
                     continue;
                 }
-                Rational low = null;
-                Rational high = null;
-                for (Fact f : facts) {
-                    Times t = times(f.over(), v);
-                    if (t != null) {
-                        Rational end = t.more().negate().over(t.by());
-                        if (t.by().signum() > 0) {
-                            low = low == null || end.compareTo(low) > 0 ? end : low;
-                        } else {
-                            high = high == null || end.compareTo(high) < 0 ? end : high;
-                        }
-                    }
-                }
+                Rational[] ends = ends(facts, v);
+                Rational low = ends[0];
+                Rational high = ends[1];
                 if (low == null || high == null || high.minus(low).compareTo(Rational.of(MAX_SHOWN)) > 0) {
                     continue;
                 }
@@ -686,7 +753,10 @@ final class Above {
          */
         private void compare(List<Claim> claims, Set<Integer> reals, List<Fact> facts) {
             List<Fact> before = List.copyOf(facts);
-            List<Integer> all = powers.keySet().stream().filter(reals::contains).filter(id -> isPositive(powers.get(id).base(), claims)).toList();
+            // One can be a real number though its exponent is not, and then it can be below zero.
+            List<Words> sides = sides(claims);
+            List<Integer> all = powers.keySet().stream().filter(reals::contains).filter(id -> isReal(powers.get(id).exponent(), reals, sides))
+                    .filter(id -> isPositive(powers.get(id).base(), claims)).toList();
             all.forEach(id -> facts.add(new Fact(Words.of(Poly.variable(id)), true)));
             for (int i = 0; i < Math.min(all.size(), MAX_POWERS); i++) {
                 Ordinary.Raised p = powers.get(all.get(i));

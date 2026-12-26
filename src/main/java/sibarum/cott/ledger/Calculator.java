@@ -59,12 +59,16 @@ public final class Calculator {
             :quit              leaves""";
 
     /** Before the reason why a line that says something was not taken. */
+    private static final java.util.regex.Pattern POWER_OF_ZERO = java.util.regex.Pattern.compile("(?<![\\d.])0\\^");
+
     static final String REJECTED = "Rejected! Reason: ";
 
     static final List<String> BUILT_IN = List.of("$C(a = i, b = -a): a + b = 0, a b = 1",
             "$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c",
             "$Dual(a = eps): a^2 = 0, a != 0", "$Split(a = h): a^2 = 1, a != 1, a != -1",
             "$Phi(p = phi): p^2 = p + 1, p > 0", "$Psi(p = psi): p^2 = p + 1, p < 0",
+            "$Slope(m = m, h = h): m (-1)^(1/2) ((-1)^(2h) + 1) = (-1)^(2h) - 1, 0 <= h < 1",
+            "$Polar(x = x, y = y, r = r, h = h): r = (x^2 + y^2)^(1/2), x + y (-1)^(1/2) = r (-1)^h, 0 <= h < 2",
             "$Calculus(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0",
             "$Pi(p = pi): $Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v");
 
@@ -399,6 +403,12 @@ public final class Calculator {
             }
         }
         Ordinary.Found found = book.above.narrow(x, all);
+        if (found != all && found.values().size() == 1 && found.values().getFirst().contains(".")) {
+            Optional<String> root = root(book, x, all, found);
+            if (root.isPresent()) {
+                return root.get();
+            }
+        }
         String when = found.when().isEmpty() ? "" : ", if " + String.join(" and ", found.when());
         boolean byNames = found.kind() == Ordinary.Kind.TERMS && book.readings.isPlain(x);
         if (found != all && found.values().stream().noneMatch(v -> v.endsWith("real"))) {
@@ -411,10 +421,15 @@ public final class Calculator {
             Answer<Readings.Reading> read = book.readings.read(x);
             if (read.unsettled() == null && !read.nothingFits()
                     && !(found.kind() == Ordinary.Kind.NUMBERS && book.readings.isNamed(x))) {
+                boolean one = found.kind() == Ordinary.Kind.NUMBERS && found.values().size() == 1 && found.values().getFirst().matches("-?\\d+(/\\d+)?");
+                if (one && (POWER_OF_ZERO.matcher(book.readings.show(x)).find() || book.readings.show(x).contains("(-1)^"))) {
+                    // How often a zero was multiplied changes no value, and parts of a turn can come to a number together.
+                    return Readings.number(fraction(found.values().getFirst())) + when;
+                }
                 return book.readings.show(x) + when;
             }
         }
-        if (found.kind() == Ordinary.Kind.NUMBERS && found.values().size() == 1 && found.values().getFirst().matches("-?\\d+/\\d+")) {
+        if (found.values().size() == 1 && found.where() == null && found.values().getFirst().matches("-?\\d+/\\d+")) {
             return Readings.number(fraction(found.values().getFirst())) + when;
         }
         String about = found.values().size() == 1 && (found.kind() == Ordinary.Kind.TERMS || found.kind() == Ordinary.Kind.ORDERED)
@@ -423,6 +438,25 @@ public final class Calculator {
             return alone(found.values().getFirst()) + (about == null ? "" : "  ~  " + about) + when;
         }
         return about == null ? found.toString() : found.values().getFirst() + "  ~  " + about + when;
+    }
+
+    /** The one zero of a polynomial that something is, written with roots if it can be, though what it is made of is not. */
+    private static Optional<String> root(Book book, int x, Ordinary.Found all, Ordinary.Found found) {
+        Poly least = book.ordinary.least(x);
+        if (least == null || least.degree(0) < 2) {
+            return Optional.empty();
+        }
+        Ledger ledger = new Ledger();
+        int z = ledger.unknown();
+        int sum = ledger.whole(0);
+        for (int k = least.degree(0); k >= 0; k--) {
+            Poly part = least.part(0, k);
+            Rational c = part.isZero() ? Rational.ZERO : part.number().times(least.whole());
+            sum = ledger.add(ledger.multiply(sum, z), ledger.whole(c.num()));
+        }
+        ledger.equate(sum, ledger.whole(0));
+        List<String> real = all.values().stream().filter(v -> v.contains(".")).toList();
+        return new Readings(ledger).show(z, real, found.values()).filter(s -> !s.contains("root of")).map(s -> s + (found.when().isEmpty() ? "" : ", if " + String.join(" and ", found.when())));
     }
 
     /** What is left over is written in brackets inside of others, but not alone. */

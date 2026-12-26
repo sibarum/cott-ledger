@@ -42,36 +42,50 @@ is the rule for multiplying complex numbers, which textbooks often give as the d
 
 ## Part of a turn
 
-Multiply by `-1` and you face the other way: half a turn. Do it twice and you have gone all the way round, back to `1`. So a power of `1` can
-be read as so many turns, and a quarter of one is another way to get a square root of `-1`:
+Multiply by `-1` and you face the other way: half a turn. So a power of `-1` can be read as so many half turns, and half of one, a quarter
+turn, is another way to get a square root of `-1`:
 
 ```
-> 1^(1/4)
-1^(1/4)
-> (1^(1/4))^2
+> (-1)^(1/2)
+(-1)^(1/2)
+> ((-1)^(1/2))^2
 -1
-> 1^(1/4) =? (-1)^(1/2)
-same
 > (-4)^(1/2)
-2*1^(1/4)
-```
-
-Every number has a size and a direction, and the last answer shows both: size `2`, a quarter turn round. There are no angles in this, no degrees
-and no `pi`.
-
-Going all the way round is not the same as staying put, and the calculator remembers which it was:
-
-```
-> (1^(1/4))^4
-1^1  ~  1
-> 1^(5/4)
-1^(5/4)
-> 1^(5/4) =? 1^(1/4)
+2*(-1)^(1/2)
+> (-1)^(5/2) =? (-1)^(1/2)
 same
 ```
 
-`1^1` is one whole turn. It has the value `1`, after `~`, but it is not written the same. `1^(5/4)` has gone round once more than `1^(1/4)`, and ends in the
-same place.
+Every number has a size and a direction, and the third answer shows both: size `2`, a quarter turn round. There are no angles in this, no degrees
+and no `pi`. Going all the way round changes nothing. Nor does any power of `1`: `1^x` is `1`, whatever `x` is.
+
+A number is only where it ends up, and does not remember how it got there. A root starts from the shortest way round to it, so `((-3)^2)^(1/2)` is
+`3`. If you want every root, say it with a line: after `x^2 = 9`, `x` is `3 or -3`.
+
+`$Polar(x, y)` says that `x` across and `y` up is `r` far away and `h` half turns round:
+
+```
+> $Polar(1, 1)
+> r
+2^(1/2)  ~  1.41421356237...
+> h
+1/4  ~  0.25
+```
+
+Where `h` is no fraction there is still a decimal. `$Slope(m, h)` is about the slope `m` of a line that is `h` half turns round, and it works
+both ways:
+
+```
+> $Slope(4/3)
+> h
+h  ~  0.295167235300...
+> $Slope(s, 1/3)
+> s
+3^(1/2)  ~  1.73205080756...
+```
+
+Both are only lines, and `:macros` shows them. The decimal comes from squaring, which doubles a turn: whether the result is above or below says
+one binary digit of `h` after the other.
 
 ## Quaternions: when order matters
 
@@ -347,9 +361,9 @@ Now describe two functions, `s` and `c`. The slope of `s` is `c`, the slope of `
 > $Calculus()
 no ordinary value fits x, D, J, v, so the order of * may matter there
 > D s - s D = c, D c - c D = -s
-no ordinary value fits s, c, so the order of * may matter there
 > s c = c s, x s = s x, x c = c x
 > J D s = s, J D c = c - 1 + J D
+no ordinary value fits s, c, so the order of * may matter there
 > J x c v
 -v + c v + x s v
 > (s^2 + c^2) v
@@ -443,7 +457,7 @@ same, if a is not 0
 not settled: they can be the same or different
 ```
 
-The last one is not always so. `((-1)^2)^(1/2)` can be `1` or `-1`, depending on whether you keep the turns.
+The last one is not always so. `((-1)^2)^(1/2)` is `1`, and `(-1)^(2/2)` is `-1`.
 
 With quaternions, exponents are added only if they go past each other:
 

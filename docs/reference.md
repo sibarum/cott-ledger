@@ -142,7 +142,8 @@ all good entries.
   `e` is a dual number: `(x + e)^3` is `x^3 + 3 * x^2 * e`. What differs from `0` can be divided by with no condition.
 
   What the lines make together is a Gröbner basis (`Basis`). An ordinary value is a number, real or not. The lines are said to disagree
-  only if they make two numbers one, or two things that were said to differ, with no law but the tables of numbers.
+  only if they make two numbers one, or two things that were said to differ, with no law but the tables of numbers. Roots and powers of numbers count as
+  numbers there, so `2^(1/2) = 3` is rejected. That is not seen for a part of a power of a number off the line, as in `(1 + (-1)^(1/2))^(1/2)`.
 
 `Ordinary`, `NoLaws` and `Readings` are the only readings that read `equate` and `differ`. `Above` compares what `bound(a, b, strict)` said is below what, and goes by
 what `Ordinary` makes of the rest. `rest(a, b)` writes a new unknown for what is left of `a`, and says so. Only these two read that.
@@ -229,21 +230,27 @@ no ordinary value fits w, so the laws are not used there
   `2(y + 1)` or `(x + 1)(y + 1)`. But a name with a bracket right after it calls a function, whether there is one or not: `x (y + 1)` and `x*(y + 1)`
   multiply, and `x(y + 1)` never does.
 * `-x^2` is `-(x^2)`, `a^b^c` is `a^(b^c)`, and `0.1` is exactly `1/10`.
-* A power of `1` is so many turns: `1^(1/4)` is a quarter turn, the same as `(-1)^(1/2)`, and `1^(1/2)` is `-1`. A negative number is half a turn round, and
-  any other, a `1` that is not under a power too, has not turned. `*` adds turns, `/` takes them away and powers multiply them (`Turns`). Whole turns are kept:
-  `(1^(1/4))^4` is `1^1  ~  1`. `=?` asks about values, so `1^(5/4) =? 1^(1/4)` is `same`.
+* A power of `-1` is so many half turns: `(-1)^(1/2)` is a quarter turn, and `(-1)^2` a whole one. A negative number is half a turn round, and any other has not turned.
+  `*` adds turns, `/` takes them away and powers multiply them (`Turns`). Whole turns change no value and are not shown: `(-1)^(5/2)` is `(-1)^(1/2)`.
 
-  Ones that were only multiplied are not turns: `1*1` is shown as `1`, and `(1*1)^(1/4)` is `1`, while `1^2` is two turns and `(1^2)^(1/4)` is `-1`.
+  No power of `1` turns: `1^x` is `1` for every `x`. `0^x` is `0` if `x` is known to be above zero, so also after `x >= 1`. How many ones or zeros were
+  multiplied is not shown. Only the reading `Residues` keeps count of that.
 
-  A root undoes a power, turns and all. So `((-3)^2)^(1/2)` is `-3` and not `3`, while `9^(1/2)` is `3`. A sum forgets how its parts turned, and turns
-  are not known of an unknown. A part of a turn in a sum is shown as a power of `-1`: `3 + 4*1^(1/4)` is `3 + 4 (-1)^(1/2)`. There, turns other than quarters are
-  not put together: `1^(1/3) + 1^(2/3)` stays as it is. `i^2 = -1` does not say which way `i` turns, and `i = 1^(1/4)` does.
+  A number is only where it ends up. Its power starts from the shortest way round to it from `1`, and if two are as short, from the one over the upper side: with
+  `y = r (-1)^h` and `h` above `-1` and up to `1`, `y^n` is `r^n (-1)^(h n)`. So `((-3)^2)^(1/2)` is `3`, as `9^(1/2)` is, and `((-1)^3)^(1/2)` is `(-1)^(1/2)`, though
+  `(-1)^(3/2)` is the opposite of that. `x^2 = 9` allows both roots. `i^2 = -1` does not say which way `i` turns, and `i = (-1)^(1/2)` does.
+
+  A number made of roots and powers of `-1` is somewhere (`Places`), and that tells it from others that fit the same polynomial: `(-1)^(1/4) + (-1)^(-1/4)` is
+  `2^(1/2)`. `(-1)^(1/n)` is the zero of `z^n + 1` furthest to the right and not below. This is done for `n` up to 24.
+
+  Powers of `-1` that are the same are a whole number of turns apart. So after `(-1)^h = (-1)^(1/3)`, `(h - 1/3)/2` is whole, and with `0 <= h < 2`, `h` is `1/3`.
+  If the lines say where `(-1)^h` is, and it is no such part of a turn, `h` has a decimal once only one is left between what it is said to be above and below. It is found by squaring, which doubles a turn.
 * An exponent can be anything (`Powers`). A power is known by how often it takes each thing its base is made of, so `6^x` takes `x` twos and `x` threes. If some
   powers, each taken a whole number of times, come to a whole number of those things, then their product is that product. This gives `a^b a^c = a^(b + c)`,
   `a^(-b) = 1/a^b`, `(a^b)^3 = a^(3 b)` and `2^x 3^x = 6^x`. No power of what is not zero is zero. `(a^b)^c = a^(b c)` and `(a c)^b = a^b c^b` are not
   always so, and do not follow.
 
-  A base has the turns it had: `1^x 1^y` is `1^(x + y)`, and `((-3)^2)^x` is `(-3)^(2x)` but need not be `9^x`.
+  `((-3)^2)^x` is `9^x`, and need not be `(-3)^(2x)`.
 
   Where order matters in the exponent, as in `2^i`, exponents are added only if they go past each other, and the power goes past whatever its exponent goes past.
   If it matters in the base, only whole powers are worked out.
@@ -266,6 +273,10 @@ no ordinary value fits w, so the laws are not used there
   numbers, and `$Split(a = h)` says `a^2 = 1, a != 1, a != -1`, the split-complex numbers.
 
   `$Phi(p = phi)` says `p^2 = p + 1, p > 0`: the golden ratio. `$Psi(p = psi)` says `p^2 = p + 1, p < 0`: the other number that fits the same equation.
+
+  `$Slope(m = m, h = h)` says `m (-1)^(1/2) ((-1)^(2h) + 1) = (-1)^(2h) - 1, 0 <= h < 1`: a line that is `h` half turns round has the slope `m`. A slope does not tell a
+  direction from its opposite, so `h` stops short of `1`. No number is the slope at `h = 1/2`. `$Polar(x = x, y = y, r = r, h = h)` says
+  `r = (x^2 + y^2)^(1/2), x + y (-1)^(1/2) = r (-1)^h, 0 <= h < 2`: the size and the turn of a number, for real `x` and `y`. If both are `0`, `h` can be anything.
 
   `$Calculus(x = x, D = D, J = J, v = v)` says `D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0`: `D` finds slopes, `J` integrates from where `x` is `0`,
   and `v` is the function that is `1` everywhere, so `x^2 v` is `x^2` as a function. `J x^2 v` is `1/3 x^3 v`. `J` undoes `D` from one side only:
@@ -439,7 +450,7 @@ no ordinary value fits w, so the laws are not used there
 | `x * y` differs from `y * x`, ordinary | order matters for `x` and `y`, and grouping still holds |
 | `2^x * 3^x` against `6^x`, ordinary | same |
 | `(a^b)^c` against `a^(b * c)`, ordinary | not settled, since it is not always so |
-| `((-3)^2)^x` against `(-3)^(2 * x)` and against `9^x`, ordinary | the same, and not settled: `9` has not turned |
+| `((-3)^2)^x` against `(-3)^(2 * x)` and against `9^x`, ordinary | not settled, and the same |
 | `2^i * 2^j` against `2^(i + j)`, with quaternions | not settled, since `i` and `j` do not go past each other |
 | random products of powers, with letters in the exponents | no answer goes against numbers put in for the letters (`PowersTest`) |
 | random lines such as `3 * n % 7 = 2`, and what `n % 4` can then be | agree with trying every number (`RestsTest`) |

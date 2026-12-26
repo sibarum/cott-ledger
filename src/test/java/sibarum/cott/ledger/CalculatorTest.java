@@ -620,7 +620,7 @@ class CalculatorTest {
         says("", "$Two(a, b, c = c): $Sum(a, b), $Sum(c, b, 1)");
         says("", "$Two(6, y)");
         says("3\n4", "y, c");
-        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$Dual(a = eps): a^2 = 0, a != 0\n$Split(a = h): a^2 = 1, a != 1, a != -1\n$Phi(p = phi): p^2 = p + 1, p > 0\n$Psi(p = psi): p^2 = p + 1, p < 0\n$Calculus(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0\n$Pi(p = pi): $Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v\n$Sum(s, a, b = a): a + b = s\n$Two(a, b, c = c): $Sum(a, b), $Sum(c, b, 1)", ":macros");
+        says("$C(a = i, b = -a): a + b = 0, a b = 1\n$H(a = i, b = j, c = k): a^2 = -1, b^2 = -1, a b = c, b a = -c\n$Dual(a = eps): a^2 = 0, a != 0\n$Split(a = h): a^2 = 1, a != 1, a != -1\n$Phi(p = phi): p^2 = p + 1, p > 0\n$Psi(p = psi): p^2 = p + 1, p < 0\n$Slope(m = m, h = h): m (-1)^(1/2) ((-1)^(2h) + 1) = (-1)^(2h) - 1, 0 <= h < 1\n$Polar(x = x, y = y, r = r, h = h): r = (x^2 + y^2)^(1/2), x + y (-1)^(1/2) = r (-1)^h, 0 <= h < 2\n$Calculus(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0\n$Pi(p = pi): $Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v\n$Sum(s, a, b = a): a + b = s\n$Two(a, b, c = c): $Sum(a, b), $Sum(c, b, 1)", ":macros");
         says("", ":clear");
         assertTrue(c.enter("$Sum(1, 2)").startsWith("cannot read that: there is no $Sum"));
     }

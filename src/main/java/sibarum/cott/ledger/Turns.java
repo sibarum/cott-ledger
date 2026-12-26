@@ -8,12 +8,12 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The reading in which every number has a magnitude and an orientation, and an orientation is how often it turned. There are no angles: a turn is
- * a power of 1, so {@code 1^(1/4)} is a quarter of one, as {@code (-1)^(1/2)} is.
+ * The reading in which every number has a magnitude and an orientation, and an orientation is how often it turned. There are no angles: -1 is half
+ * a turn, and any other turn is a power of it, so {@code (-1)^(1/2)} is a quarter of one. No power of 1 turns anything.
  *
- * <p>A whole turn is not no turn. {@code *} adds turns, {@code /} takes them away and a power multiplies them, and none is dropped on the way.
- * So {@code 1^(5/4)} is not {@code 1^(1/4)}, though they have the same value, and {@code (x^n)^(1/n)} is always {@code x}. A 1 that is not the
- * base of a power has not turned, and nor has any other positive number, or {@code (1/4)^(1/2)} would be {@code -1/2}. A negative one is half a turn on.
+ * <p>{@code *} adds turns, {@code /} takes them away and a power multiplies them. A number is only where it ends up, and not how it got there: it has
+ * turned by the shortest way from 1, and where two are as short, by the one over the upper side. So {@code (-1)^(3/2)} is three quarters of a turn, which
+ * is one back, and {@code ((-3)^2)^(1/2)} is 3, as it is of any 9.
  *
  * <p>A sum forgets how its parts turned, and is known here only if both are fractions. Unknowns and opened pairs are not known.
  */
@@ -23,9 +23,13 @@ final class Turns {
     private static final int MAX_DEGREE = 64;
     private static final Rational HALF = Rational.of(1, 2);
 
-    /** {@code size^(1/degree)}, turned by {@code turn}. {@code parted} is whether it came from a power of 1, or from
-     * a part of what had turned. */
+    /** {@code size^(1/degree)}, turned by {@code turn}. {@code parted} is whether it came from a part of what had turned. */
     private record Turned(Rational size, int degree, Rational turn, boolean parted) {
+
+        Turned {
+            // More than -1/2 and at most 1/2.
+            turn = turn.plus(new Rational(floor(HALF.minus(turn)), BigInteger.ONE));
+        }
 
         static Turned of(Rational r) {
             return new Turned(r.abs(), 1, r.signum() < 0 ? HALF : Rational.ZERO, false);
@@ -49,11 +53,10 @@ final class Turns {
     }
 
     /**
-     * Writes {@code base ^ exponent}. The other readings know values, and in those a whole turn is nothing. So a part of what has turned is
-     * written by its parts: the magnitude, whole turns as a power of 1, and the rest, no more than half a turn, as a power of -1.
+     * Writes {@code base ^ exponent}. A part of what has turned is written by its parts: the magnitude, and the turn as a power of -1.
      */
     int power(int base, int exponent) {
-        Optional<Turned> b = base(base);
+        Optional<Turned> b = read(base);
         Optional<Rational> n = read(exponent).flatMap(Turned::fraction);
         if (b.isEmpty() || n.isEmpty() || isWhole(n.get()) || b.get().turn().isZero()
                 || ledger.entry(base) instanceof Entry.Whole w && w.value().signum() < 0) {
@@ -63,28 +66,15 @@ final class Turns {
         if (to.isEmpty()) {
             return ledger.power(base, exponent);
         }
-        Rational turn = to.get().turn();
-        // The whole number of turns that leaves more than -1/2 and at most 1/2.
-        BigInteger two = BigInteger.TWO;
-        BigInteger whole = floor(turn.negate().plus(HALF)).negate();
-        Rational rest = turn.minus(new Rational(whole, BigInteger.ONE)).times(new Rational(two, BigInteger.ONE));
-        int out = -1;
-        if (!to.get().size().equals(Rational.ONE)) {
-            out = size(to.get());
-        }
-        if (whole.signum() != 0) {
-            out = times(out, ledger.power(ledger.whole(1), ledger.whole(whole)));
-        }
-        if (!rest.isZero()) {
-            out = times(out, isWhole(rest) ? ledger.whole(-1) : ledger.power(ledger.whole(-1), write(rest)));
+        Rational halves = to.get().turn().times(Rational.of(2));
+        int out = to.get().size().equals(Rational.ONE) ? ledger.whole(1) : size(to.get());
+        if (!halves.isZero()) {
+            int turned = isWhole(halves) ? ledger.whole(-1) : ledger.power(ledger.whole(-1), write(halves));
+            out = to.get().size().equals(Rational.ONE) ? turned : ledger.multiply(out, turned);
         }
         written.add(out);
         known.remove(out);
         return out;
-    }
-
-    private int times(int a, int b) {
-        return a < 0 ? b : ledger.multiply(a, b);
     }
 
     private int write(Rational r) {
@@ -100,7 +90,7 @@ final class Turns {
     record Base(Rational size, int degree, Rational turn) {}
 
     Optional<Base> asBase(int id) {
-        return base(id).map(t -> new Base(t.size(), t.degree(), t.turn()));
+        return read(id).map(t -> new Base(t.size(), t.degree(), t.turn()));
     }
 
     /** The fraction that it is, if that is known here. */
@@ -132,40 +122,22 @@ final class Turns {
     }
 
     /**
-     * How to write what came from a power of 1, or a part of what had turned: its magnitude and its turns, all of them, and about what number it is if it is a real one.
-     * Empty for any other entry, and for what is half a turn round, which a sign says.
+     * How to write what came from a part of what had turned: its magnitude and a power of -1, from 0 to less than 2. Empty for any other entry, and for
+     * what is half a turn round, which a sign says.
      */
     Optional<String> show(int x, Readings readings) {
         Optional<Turned> t = read(x).filter(Turned::parted).filter(r -> !r.size().isZero());
         if (t.isEmpty()) {
             return Optional.empty();
         }
-        Rational turn = t.get().turn();
-        boolean real = isWhole(turn.times(Rational.of(2)));
-        if (turn.equals(HALF)) {
-            return Optional.empty();
-        }
-        if (turn.isZero()) {
-            return Optional.of(readings.read(size(t.get())).possible().iterator().next().toString());
+        Rational halves = t.get().turn().minus(new Rational(floor(t.get().turn()), BigInteger.ONE)).times(Rational.of(2));
+        if (isWhole(halves)) {
+            int size = size(t.get());
+            return Optional.of(readings.read(halves.isZero() ? size : ledger.multiply(ledger.whole(-1), size)).possible().iterator().next().toString());
         }
         String size = t.get().degree() == 1 ? t.get().size().toString() : readings.read(size(t.get())).possible().iterator().next().exact();
-        String power = "1^" + (isWhole(turn) && turn.signum() > 0 ? turn : "(" + turn + ")");
-        String out = size.equals("1") ? power : size + "*" + power;
-        if (!real) {
-            return Optional.of(out);
-        }
-        int value = size(t.get());
-        if (!isWhole(turn)) {
-            value = ledger.multiply(ledger.whole(-1), value);
-        }
-        Readings.Reading read = readings.read(value).possible().iterator().next();
-        return Optional.of(out + "  ~  " + (read.about() == null ? t.get().fraction().map(Rational::toString).orElse(read.exact()) : read.about()));
-    }
-
-    /** As the base of a power, where a 1 is one turn. */
-    private Optional<Turned> base(int id) {
-        return ledger.entry(id) instanceof Entry.Whole w && w.value().equals(BigInteger.ONE)
-                ? Optional.of(new Turned(Rational.ONE, 1, Rational.ONE, true)) : read(id);
+        String power = "(-1)^(" + halves + ")";
+        return Optional.of(size.equals("1") ? power : size + "*" + power);
     }
 
     private Optional<Turned> read(int id) {
@@ -188,7 +160,7 @@ final class Turns {
             }
             case Entry.Completed c -> product(read(c.total()), read(c.side()).flatMap(s -> raised(s, Rational.of(-1))));
             case Entry.Acted a when a.join() == Op.ADD -> product(read(a.number()), read(a.value()));
-            case Entry.Acted a -> read(a.number()).flatMap(Turned::fraction).flatMap(n -> base(a.value()).flatMap(b -> raised(b, n)));
+            case Entry.Acted a -> read(a.number()).flatMap(Turned::fraction).flatMap(n -> read(a.value()).flatMap(b -> raised(b, n)));
             case Entry.Opened _, Entry.Unknown _ -> Optional.empty();
         };
     }

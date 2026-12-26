@@ -66,16 +66,44 @@ class PowersTest {
         says("no ordinary value fits x, so the laws are not used there", "8^x = 26");
     }
 
-    /** (-3)^2 has turned once and 9 has not, so a power of one need not be that of the other. */
+    /** (-3)^2 is 9, however it was come by, and a power of a power is not always that of the product. */
     @Test
     void turns() {
-        says("same", "1^x 1^y =? 1^(x + y)");
-        says("same", "(-1)^x =? 1^(x/2)");
+        says("same", "(-1)^x (-1)^y =? (-1)^(x + y)");
+        says(OPEN, "(-1)^x =? 1");
         says("same", "(-2)^x =? (-1)^x 2^x");
-        says("same", "((-3)^2)^x =? (-3)^(2x)");
-        says(OPEN, "((-3)^2)^x =? 9^x");
-        says(OPEN, "1^x =? 1");
-        says("1", "(1*1)^x");
+        says(OPEN, "((-3)^2)^x =? (-3)^(2x)");
+        says("same", "((-3)^2)^x =? 9^x");
+        says("1", "((-1)^2)^x");
+        says("9^(2 x)", "9^x ((-3)^2)^x");
+        says("yes, if x is a real number", "((-3)^2)^x >? 0");
+    }
+
+    /** No power of 1 is anything else, and no power of 0 above zero is. */
+    @Test
+    void ofOneAndZero() {
+        says("1\n1\n1\n1", "1^x, 1^2, 1^(1/4), (1*1)^x");
+        says("same", "1^x 1^y =? 1");
+        says("2^x", "2^x 1^y");
+        says("yes", "1^x >? 0");
+        assertTrue(c.enter("1^x = -1").startsWith(Calculator.REJECTED));
+        says("0\n0\n0", "0^2, 0^(1/2), 5*0^2");
+        says("0^x", "0^x");
+        says("", "x >= 1");
+        says("0", "0^x");
+        says("same", "0^x =? 0");
+        says("", ":clear");
+        c.enter("$H()");
+        says("1", "1^i");
+    }
+
+    /** A power whose exponent need not be real need not be above zero. */
+    @Test
+    void belowZero() {
+        says("", "2^t = -4");
+        says("", ":clear");
+        says("", "t <= 5");
+        assertTrue(c.enter("2^t = -4").startsWith(Calculator.REJECTED));
     }
 
     /** Only what goes past each other is added up. */
@@ -183,7 +211,7 @@ class PowersTest {
     private static final double TURN = 2 * Math.PI;
     /** What each base is the exponential of. That of {@code a} is any that will do. */
     private static final List<Complex> LOGS = List.of(new Complex(Math.log(2), 0), new Complex(Math.log(3), 0), new Complex(Math.log(6), 0),
-            new Complex(-Math.log(2), 0), new Complex(Math.log(4), 0), new Complex(0, TURN), new Complex(0, TURN / 2),
+            new Complex(-Math.log(2), 0), new Complex(Math.log(4), 0), new Complex(0, 0), new Complex(0, TURN / 2),
             new Complex(Math.log(2), TURN / 2), A, new Complex(Math.log(2), 0), A);
 
     private static Side side(Random random) {

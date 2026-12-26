@@ -27,7 +27,7 @@ final class Areas {
     /** One polynomial over another, by the powers of {@code x}. */
     private record Over(List<Rational> top, List<Rational> bottom) {}
 
-    private static final int BITS = 192;
+    static final int BITS = 192;
     private static final int MAX_LETTERS = 40;
     private static final int MAX_DEGREE = 40;
     private static final int MAX_STRIPS = 400;
@@ -41,6 +41,17 @@ final class Areas {
     private final List<Slope> slopes = new ArrayList<>();
     /** What each letter is as a function of the {@code x} of a slope. */
     private final Map<Slope, Map<Integer, Over>> functions = new HashMap<>();
+    /** The area under {@code f}. */
+    private record Under(Over f, Rational from, Rational to) {}
+
+    /** So many of one area. */
+    private record Times(Rational times, Under area) {}
+
+    /** What letters are exactly: {@code letter} is {@code times} of {@code other}, or zero if that is below zero. */
+    record Same(int letter, Rational times, int other) {}
+
+    private final List<Same> same = new ArrayList<>();
+
     /** Letters and ordinary unknowns that are known to be a number. */
     private final Map<Integer, Interval> known = new TreeMap<>();
 
@@ -66,6 +77,7 @@ final class Areas {
     /** The letters that are so many areas and numbers added up or multiplied. */
     Map<Integer, Interval> numbers() {
         Map<Integer, Interval> out = new TreeMap<>();
+        Map<Under, Map.Entry<Integer, Rational>> first = new HashMap<>();
         for (boolean changed = !slopes.isEmpty(); changed;) {
             changed = false;
             for (Words z : rules.said()) {
@@ -82,11 +94,71 @@ final class Areas {
                         known.put(letter, is);
                         out.put(letter, is);
                         changed = true;
+                        Times exact = exact(rest.scale(Rational.of(-1).over(c)));
+                        if (exact != null && exact.times().isZero()) {
+                            same.add(new Same(letter, Rational.ZERO, -1));
+                        } else if (exact != null) {
+                            var other = first.putIfAbsent(exact.area(), Map.entry(letter, exact.times()));
+                            if (other != null) {
+                                same.add(new Same(letter, exact.times().over(other.getValue()), other.getKey()));
+                            }
+                        }
                     }
                 }
             }
         }
         return out;
+    }
+
+    /** The letters of {@link #numbers} that are so many of another, as they are the area under the same function between the same ends, or between those on the other side of 0. */
+    List<Same> same() {
+        return same;
+    }
+
+    /** What this is if it is one area and a number of times, or {@code null}. */
+    private Times exact(Words w) {
+        if (w.terms().size() != 1) {
+            return null;
+        }
+        var term = w.terms().entrySet().iterator().next();
+        List<Integer> word = term.getKey().word();
+        if (!term.getKey().ordinary().isEmpty() || word.size() < 3) {
+            return null;
+        }
+        for (Slope s : slopes) {
+            Rational at = times(reduce(word(word.getFirst(), s.x())), word.getFirst());
+            Words one = reduce(word(word.getFirst(), s.v()));
+            Over f = word.get(1) != s.j() || word.getLast() != s.v() ? null : product(s, word.subList(2, word.size() - 1));
+            if (f == null || at == null || !one.isNumber() || one.isZero()) {
+                continue;
+            }
+            Rational times = term.getValue().times(one.ordinary().number());
+            if (at.equals(s.from()) || f.top().isEmpty()) {
+                return new Times(Rational.ZERO, null);
+            }
+            Integer mirrored = s.from().isZero() && at.signum() < 0 ? mirrored(f) : null;
+            // To the other side of 0 the strips are as wide, but go backwards.
+            return mirrored == null ? new Times(times, new Under(f, s.from(), at))
+                    : new Times(times.times(Rational.of(-mirrored)), new Under(f, s.from(), at.negate()));
+        }
+        return null;
+    }
+
+    /** 1 if it is the same on both sides of 0, -1 if it is the opposite, and otherwise {@code null}. */
+    private static Integer mirrored(Over f) {
+        Integer top = mirrored(f.top());
+        Integer bottom = mirrored(f.bottom());
+        return top == null || bottom == null ? null : Integer.valueOf(top * bottom);
+    }
+
+    private static Integer mirrored(List<Rational> powers) {
+        boolean even = false;
+        boolean odd = false;
+        for (int k = 0; k < powers.size(); k++) {
+            even |= k % 2 == 0 && !powers.get(k).isZero();
+            odd |= k % 2 == 1 && !powers.get(k).isZero();
+        }
+        return even && odd ? null : odd ? Integer.valueOf(-1) : Integer.valueOf(1);
     }
 
     private boolean hasArea(Words w) {
