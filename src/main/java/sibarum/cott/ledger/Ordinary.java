@@ -1798,7 +1798,7 @@ public final class Ordinary {
     }
 
     /** The whole root, or {@code null} if it is not whole. */
-    private static BigInteger root(BigInteger n, int q) {
+    static BigInteger root(BigInteger n, int q) {
         BigInteger low = BigInteger.ZERO;
         BigInteger high = BigInteger.ONE.shiftLeft(n.bitLength() / q + 1);
         while (low.compareTo(high) < 0) {

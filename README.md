@@ -40,6 +40,39 @@ a c + a d i + b c i - b d
 The first line makes `n` the same as `-i`. The second then says that `i` times `-i` is `1`, so `i^2` has to be `-1`. The last answer
 is the rule for multiplying complex numbers, which textbooks often give as the definition. Here it is a consequence.
 
+## Part of a turn
+
+Multiply by `-1` and you face the other way: half a turn. Do it twice and you have gone all the way round, back to `1`. So a power of `1` can
+be read as so many turns, and a quarter of one is another way to get a square root of `-1`:
+
+```
+> 1^(1/4)
+1^(1/4)
+> (1^(1/4))^2
+-1
+> 1^(1/4) =? (-1)^(1/2)
+same
+> (-4)^(1/2)
+2*1^(1/4)
+```
+
+Every number has a size and a direction, and the last answer shows both: size `2`, a quarter turn round. There are no angles in this, no degrees
+and no `pi`.
+
+Going all the way round is not the same as staying put, and the calculator remembers which it was:
+
+```
+> (1^(1/4))^4
+1^1  ~  1
+> 1^(5/4)
+1^(5/4)
+> 1^(5/4) =? 1^(1/4)
+same
+```
+
+`1^1` is one whole turn. It has the value `1`, after `~`, but it is not written the same. `1^(5/4)` has gone round once more than `1^(1/4)`, and ends in the
+same place.
+
 ## Quaternions: when order matters
 
 In 1843 William Rowan Hamilton found a number system with *three* square roots of `-1`. It has a price: `i j` and `j i` are not the

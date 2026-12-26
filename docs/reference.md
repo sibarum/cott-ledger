@@ -209,6 +209,13 @@ no ordinary value fits w, so the laws are not used there
 * A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
   `x(y + 1)`.
 * `-x^2` is `-(x^2)`, `a^b^c` is `a^(b^c)`, and `0.1` is exactly `1/10`.
+* A power of `1` is so many turns: `1^(1/4)` is a quarter turn, the same as `(-1)^(1/2)`, and `1^(1/2)` is `-1`. A negative number is half a turn round, and
+  any other, a `1` that is not under a power too, has not turned. `*` adds turns, `/` takes them away and powers multiply them (`Turns`). Whole turns are kept:
+  `(1^(1/4))^4` is `1^1  ~  1`. `=?` asks about values, so `1^(5/4) =? 1^(1/4)` is `same`.
+
+  A root undoes a power, turns and all. So `((-3)^2)^(1/2)` is `-3` and not `3`, while `9^(1/2)` is `3`. A sum forgets how its parts turned, and turns
+  are not known of an unknown. A part of a turn in a sum is shown as a power of `-1`: `3 + 4*1^(1/4)` is `3 + 4 (-1)^(1/2)`. There, turns other than quarters are
+  not put together: `1^(1/3) + 1^(2/3)` stays as it is. `i^2 = -1` does not say which way `i` turns, and `i = 1^(1/4)` does.
 * A comma puts several things on one line. They are said together or, if they do not fit, not at all.
 * A macro is a name for such a line. `$C()` is built in, and is `$C(a = i, b = -a): a + b = 0, a b = 1`. So `$C()` says `i + (-i) = 0` and
   `i (-i) = 1`, and then `(2 + 3i)(1 - i)` is `5 + i`. `$C(j)` says it of `j`, and `$C(p, q)` of two names.

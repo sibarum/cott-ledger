@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -56,6 +57,7 @@ public final class Calculator {
         final NoLaws noLaws = new NoLaws(ledger, this::name);
         /** Zeros that stand for a sign. */
         final Set<Integer> signs = new HashSet<>();
+        final Turns turns = new Turns(ledger);
         final Readings readings = new Readings(ledger, this::name, signs);
 
         String name(int id) {
@@ -67,7 +69,7 @@ public final class Calculator {
         }
 
         Typed.Line read(String text) {
-            return Typed.read(text, ledger, names, macros, signs);
+            return Typed.read(text, ledger, names, macros, signs, turns);
         }
 
         void say(Typed.Line line) {
@@ -214,7 +216,8 @@ public final class Calculator {
         for (Pair pair : pairs) {
             int a = pair.a();
             int b = pair.b();
-            Answer<Boolean> same = laws ? book.ordinary.same(a, b) : book.noLaws.same(a, b);
+            Answer<Boolean> same = laws ? book.turns.same(a, b).map(s -> Answer.of(Set.of(s))).orElseGet(() -> book.ordinary.same(a, b))
+                    : book.noLaws.same(a, b);
             if (same.nothingFits()) {
                 return "nothing fits";
             }
@@ -248,6 +251,10 @@ public final class Calculator {
      * zero, and so is everything whose order matters.
      */
     private static String read(Book book, int x) {
+        Optional<String> turned = book.turns.show(x, book.readings);
+        if (turned.isPresent()) {
+            return turned.get();
+        }
         Ordinary.Found found = book.ordinary.solve(x);
         String when = found.when().isEmpty() ? "" : ", if " + String.join(" and ", found.when());
         boolean byNames = found.kind() == Ordinary.Kind.TERMS && book.readings.isPlain(x);

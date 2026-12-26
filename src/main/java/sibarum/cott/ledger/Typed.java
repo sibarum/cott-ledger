@@ -69,6 +69,7 @@ final class Typed {
     private final Map<String, Given> given;
     /** The zeros written for a sign alone, since {@code -x} is written as {@code 0 - x}. */
     private final Set<Integer> signs;
+    private final Turns turns;
     private final boolean byMacro;
     private final String text;
     private final List<Token> tokens;
@@ -78,7 +79,7 @@ final class Typed {
     private int depth;
 
     private Typed(String text, List<Token> tokens, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros,
-            Map<String, Given> given, Set<Integer> signs, boolean byMacro, int[] count) {
+            Map<String, Given> given, Set<Integer> signs, Turns turns, boolean byMacro, int[] count) {
         this.text = text;
         this.tokens = tokens;
         this.ledger = ledger;
@@ -86,6 +87,7 @@ final class Typed {
         this.macros = macros;
         this.given = given;
         this.signs = signs;
+        this.turns = turns;
         this.byMacro = byMacro;
         this.count = count;
     }
@@ -94,13 +96,14 @@ final class Typed {
      * Every name not in {@code names} yet is added to it, and so is a macro to {@code macros}, and to {@code signs} the zeros that were not
      * typed but stand for a sign.
      */
-    static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Set<Integer> signs) {
-        return new Typed(text, tokens(text), ledger, names, macros, Map.of(), signs, false, new int[1]).line();
+    static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Set<Integer> signs,
+            Turns turns) {
+        return new Typed(text, tokens(text), ledger, names, macros, Map.of(), signs, turns, false, new int[1]).line();
     }
 
     /** The same place, reading a part of a macro. */
     private Typed inside(Macro macro, List<Token> part, Map<String, Given> given) {
-        return new Typed(macro.text(), part, ledger, names, macros, given, signs, true, count);
+        return new Typed(macro.text(), part, ledger, names, macros, given, signs, turns, true, count);
     }
 
     private static List<Token> tokens(String text) {
@@ -276,11 +279,11 @@ final class Typed {
         Map<String, Given> given = new HashMap<>();
         for (Parameter p : parameters) {
             if (p.otherwise() != null) {
-                new Typed(text, p.otherwise(), aside, new HashMap<>(), macros, given, new HashSet<>(), true, count).whole();
+                new Typed(text, p.otherwise(), aside, new HashMap<>(), macros, given, new HashSet<>(), new Turns(aside), true, count).whole();
             }
             given.put(p.name(), new Given(aside.unknown(), p.name()));
         }
-        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, given, new HashSet<>(), true, count);
+        Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), macros, given, new HashSet<>(), new Turns(aside), true, count);
         List<Item> items = body.items();
         if (items.stream().anyMatch(i -> i.sides().size() == 1)) {
             throw new Unreadable("everything in a macro has to have an = or !=");
@@ -401,7 +404,7 @@ final class Typed {
             return base;
         }
         deeper();
-        int out = ledger.power(base, signed());
+        int out = turns.power(base, signed());
         depth--;
         return out;
     }
