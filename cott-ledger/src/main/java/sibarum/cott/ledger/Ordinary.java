@@ -2596,17 +2596,40 @@ public final class Ordinary {
         return false;
     }
 
-    /** Lines that no ordinary values fit, none of which can be left out. */
+    /**
+     * Lines that no ordinary values fit, none of which can be left out. They are the ones that stay if each in turn is left out where the rest
+     * still clash. Most can be left out, so the next one that cannot is looked for by halves. What is too large to work out is not known to
+     * clash. So these always do, though there may then be more of them than it takes.
+     */
     private List<Line> least(List<Line> lines) {
-        List<Line> out = new ArrayList<>(lines);
-        for (Line l : lines) {
-            List<Line> without = new ArrayList<>(out);
-            without.remove(l);
-            if (clashes(zero(without))) {
-                out = without;
+        List<Line> out = new ArrayList<>();
+        int from = 0;
+        // With all from here on they clash. After the last one there is nothing more to put in.
+        while (from < lines.size() && !surelyClash(out)) {
+            int low = from;
+            int high = lines.size();
+            while (high - low > 1) {
+                int middle = (low + high) >>> 1;
+                List<Line> some = new ArrayList<>(out);
+                some.addAll(lines.subList(middle, lines.size()));
+                if (surelyClash(some)) {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
             }
+            out.add(lines.get(low));
+            from = low + 1;
         }
         return out;
+    }
+
+    private boolean surelyClash(List<Line> lines) {
+        try {
+            return clashes(zero(lines));
+        } catch (Algebra.TooLarge e) {
+            return false;
+        }
     }
 
     /** Tells the lines what the laws found, where that needs no condition. Says whether that was anything new. */

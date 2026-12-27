@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.PriorityQueue;
 import java.util.TreeSet;
 
 /**
@@ -26,11 +27,13 @@ final class Basis {
     /** A polynomial, and the product that comes first in it. */
     private record Led(Poly poly, Map<Integer, Integer> lead) {}
 
-    private record Two(Led a, Led b, Map<Integer, Integer> both) {}
+    /** Two that share something in front. {@code at} is when they were found, and of two that come equally early the older is first. */
+    private record Two(Led a, Led b, Map<Integer, Integer> both, int at) {}
 
     private final Comparator<Map<Integer, Integer>> order;
     private List<Led> all = new ArrayList<>();
     private int steps;
+    private int pairs;
 
     Basis(Collection<Poly> polys, List<List<Integer>> first) {
         List<List<Integer>> blocks = new ArrayList<>(first);
@@ -182,13 +185,15 @@ final class Basis {
     // ---- finding it ----
 
     private void find(Collection<Poly> polys) {
-        List<Two> todo = new ArrayList<>();
+        PriorityQueue<Two> todo = new PriorityQueue<>((x, y) -> {
+            int c = order.compare(x.both(), y.both());
+            return c != 0 ? c : Integer.compare(x.at(), y.at());
+        });
         for (Poly p : polys) {
             add(reduce(p), todo);
         }
         while (!todo.isEmpty() && !clashes()) {
-            Two next = todo.stream().min((x, y) -> order.compare(x.both(), y.both())).orElseThrow();
-            todo.remove(next);
+            Two next = todo.remove();
             Poly a = next.a().poly().times(over(next.both(), next.a().lead()), Rational.ONE);
             Poly b = next.b().poly().times(over(next.both(), next.b().lead()), Rational.ONE);
             step(a.terms().size() + b.terms().size());
@@ -197,7 +202,7 @@ final class Basis {
         tidy();
     }
 
-    private void add(Poly p, List<Two> todo) {
+    private void add(Poly p, PriorityQueue<Two> todo) {
         if (p.isZero() || clashes()) {
             return;
         }
@@ -211,7 +216,7 @@ final class Basis {
             if (l.lead().keySet().stream().anyMatch(o.lead()::containsKey)) {
                 Map<Integer, Integer> both = new HashMap<>(l.lead());
                 o.lead().forEach((v, n) -> both.merge(v, n, Math::max));
-                todo.add(new Two(l, o, Map.copyOf(both)));
+                todo.add(new Two(l, o, Map.copyOf(both), pairs++));
             }
         }
         all.add(l);
