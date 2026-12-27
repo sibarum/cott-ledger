@@ -389,6 +389,25 @@ yes
 
 What is above or below something is a real number, so after `i^2 = -1` you cannot say `i > 0`.
 
+What two complex numbers can have in common is the way they face. `a & b` says that `a` and `b` are less than a quarter turn apart. For real numbers
+that is having the same sign, and `a < b` is `b - a & 1`. `!&` says that they are not, and both ask with a `?` after them:
+
+```
+> -2 &? -3
+yes
+> 2 &? -3
+no
+> i^2 = -1
+> 2i &? 3i
+yes
+> i &? -i
+no
+> 1 + i &? 1
+yes
+> i !&? 1
+yes
+```
+
 The golden ratio is the number above zero whose square is one more than itself, and that is all `$Phi()` says. `$Psi()` is the one below zero:
 
 ```

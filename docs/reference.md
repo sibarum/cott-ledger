@@ -219,6 +219,14 @@ no ordinary value fits w, so the laws are not used there
   What is compared need not be made of ordinary values. After `$Calculus()` and `u x = u, u v = 1`, `u J r v` is a number, and `0 <= u J f^2 v` says
   that the area under `f^2` from `0` to `1` is not below zero. That has to be said of each `f`. That is a way to say something of an
   `f` that is not known. One that is known is measured.
+* `a & b` says that `a` and `b` face the same general direction, less than a quarter turn apart, and `a !& b` says that they do not. `&?` and `!&?` ask. Read it as
+  "`a` together with `b`": for real numbers it says that they have the same sign, so `-2 & -3` holds. `0` faces no way, so it is `!&` everything, itself too, and `a & b` says
+  that neither is `0`. Each stands between two things only, as `a & b, b & c` says `a & c` only if `a` and `c` are real. `&&` and `||` mean nothing yet.
+
+  With `a'` for the mirror image of `a`, which has `-i` for `i`, `a & b` is `a b' + b a' > 0`. That is a real number for any `a` and `b`, so it is one more
+  thing that is above zero for `Above`. It does not change if `i` and `-i` trade places, or if both sides are multiplied by the same number other than `0`. A real number is its own mirror image. For
+  one that is not, it is found from its square, from a power of it that is `1` or `-1`, or from a line that says that something with it is real: after
+  `x + i <= 5`, `x &? -i` is `yes`. For quaternions the mirror image of a product is that of its sides the other way round.
 * An area is measured (`Areas`). To the ledger `D` and `J` are only things with some lines about them. If those lines are the ones of `$Calculus()`, then `D` is read as the slope by a
   real number `x`, `J` as the area from where it starts, and a `u` with `u x = a u, u v = 1` as reading off at `a`. So `u J r v` is the area under `r` from there to `a`. That reading is
   not among the lines, and it is all that is known here of what an area is. `r` has to be one polynomial in `x` over another, by a line such as `r (1 + x^2) = 1`, and to commute with `x`.
@@ -475,6 +483,8 @@ are for reading only and never decide anything.
 * **`Above` settles few values.** After `x <= y, y <= x`, `x =? y` is `same`, but `x` is still shown as `x`. Only what is whole, or has a known power, is shown as the
   numbers that are left. Nothing but the calculator reads what is below what, and
   `:nolaws` keeps only that the two sides of a `<` differ. The root of an unknown is taken to be the positive one only if the unknown is known to be above zero.
+* **`&` knows no mirror image of split-complex or dual numbers**, so after `$Split()` even `h &? h` is not settled. Where that of an unknown is not known, only sums are followed:
+  after `x & 1, y & 1`, `x + y &? 1` is `yes`. After `x !& x`, `x =? 0` is not settled, though nothing else fits.
 * **What `Residues` forgets.** From a result and its right side, the value of the left side is always known, but not always what it remembered:
   * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, as `0/0` is the same as `(1 * 0)/0`. Only values mix up counts, and only such a pair;
   * zeros that cancel stay, so `(0 + 0) - 0` and `0 - 0` are both `0`;

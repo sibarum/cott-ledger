@@ -520,6 +520,21 @@ public final class Ordinary {
         return out;
     }
 
+    /** How far one goes along the other, times how far that is, or {@code null} if it is not known where both are. */
+    Interval along(int a, int b) {
+        build();
+        Places.Place x = clash != null || tooLarge != null ? null : at(a);
+        Places.Place y = x == null ? null : at(b);
+        return y == null ? null : x.across().times(y.across()).plus(x.up().times(y.up()));
+    }
+
+    private Places.Place at(int id) {
+        Value v = value(id);
+        Places.Place top = v == null ? null : place(v.top());
+        Places.Place bottom = top == null ? null : place(v.bottom());
+        return bottom == null || !bottom.isSome() ? null : top.over(bottom);
+    }
+
     /** Whether it is certainly not zero, by where it is. */
     private boolean isApart(Poly p) {
         Places.Place is = place(p);

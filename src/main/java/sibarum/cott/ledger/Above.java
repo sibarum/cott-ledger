@@ -25,6 +25,10 @@ import java.util.TreeSet;
  * <p>Of two powers of one base the exponents say which is greater, and between two whole numbers there is no other. Both only add to what is known before that
  * sum is looked for.
  *
+ * <p>{@code a & b} says that two face the same general direction. With {@code a'} for the mirror image of {@code a}, which has {@code -i} for {@code i},
+ * that is {@code a b' + b a' > 0}, and this is a real number whatever {@code a} and {@code b} are. So it is one more of the sums above ({@code Known.along}). A real
+ * number is its own mirror image. That of an unknown is not known unless the unknown is, and then only what is made of such sums is found.
+ *
  * <p>What an entry comes to is left to {@link Ordinary}. Order need not matter for what is compared: {@code u J r v} can be a real number
  * though none of its letters is.
  */
@@ -58,6 +62,10 @@ final class Above {
     /** Past these, powers are not compared with each other. */
     private static final int MAX_POWERS = 6;
     private static final int MAX_WHOLE_POWER = 64;
+    /** Of no more parts of a turn than this it is seen what undoes them. */
+    private static final int MAX_PARTS = 48;
+    /** Names given here go down from this one, far from any other. */
+    private static final int FIRST_NAMED = Integer.MIN_VALUE / 2;
     /** More whole numbers than this are not shown one by one. */
     private static final int MAX_SHOWN = 12;
 
@@ -71,7 +79,7 @@ final class Above {
     }
 
     private boolean nothingSaid() {
-        return ledger.bounds().isEmpty() && !ordinary.mayHaveAreas() && !ordinary.hasOpenPowers();
+        return ledger.bounds().isEmpty() && ledger.sides().isEmpty() && !ordinary.mayHaveAreas() && !ordinary.hasOpenPowers();
     }
 
     /** The decimal of an entry that is made of areas, or {@code null} if it is not. */
@@ -111,7 +119,7 @@ final class Above {
         }
         try {
             Known known = new Known();
-            return known.isOff() || known.news || known.elsewhere || !known.canBeWhole(null, null) || known.noneIsLeft() || known.clashes(known.claims, Set.of()) ? CLASH : null;
+            return isTurnedAway() || known.isOff() || known.news || known.elsewhere || !known.canBeWhole(null, null) || known.noneIsLeft() || known.clashes(known.claims, Set.of()) ? CLASH : null;
         } catch (Algebra.TooLarge e) {
             return null;
         }
@@ -150,6 +158,55 @@ final class Above {
         } catch (Algebra.TooLarge e) {
             return new Told(Answer.unsettled(EITHER, e.getMessage()), List.of());
         }
+    }
+
+    /** Whether two face the same general direction, or whether they do not if this is not {@code is}. */
+    Told isTogether(int a, int b, boolean is) {
+        Told told = isTogether(a, b);
+        return is || !told.answer().isSettled() || told.answer().nothingFits() ? told
+                : new Told(Answer.of(Set.of(!told.answer().possible().contains(true))), told.real());
+    }
+
+    private Told isTogether(int a, int b) {
+        if (ordinary.clash() != null) {
+            return new Told(Answer.of(Set.of()), List.of());
+        }
+        try {
+            Interval along = ordinary.along(a, b);
+            if (along != null && along.low().signum() * along.high().signum() > 0) {
+                return new Told(Answer.of(Set.of(along.low().signum() > 0)), List.of());
+            }
+            Known known = new Known(a, b);
+            for (int id : new int[] {a, b}) {
+                if (known.of(id) == null) {
+                    String open = ordinary.open(id);
+                    // What no number fits does not face any way.
+                    return new Told(open != null ? Answer.unsettled(EITHER, open) : Answer.of(Set.of(false)), List.of());
+                }
+            }
+            Answer<Boolean> out = known.isTogether(a, b, Set.of());
+            if (!out.isSettled()) {
+                Set<Integer> maybe = known.maybeReal(a, b);
+                maybe.removeIf(v -> known.mirror(v, Set.of()) != null);
+                if (!maybe.isEmpty() && !known.clashes(known.claims, maybe)) {
+                    Answer<Boolean> then = known.isTogether(a, b, maybe);
+                    if (then.isSettled()) {
+                        return new Told(then, maybe.stream().map(id -> ordinary.nameOf(id) + " is a real number").toList());
+                    }
+                }
+            }
+            return new Told(out, List.of());
+        } catch (Algebra.TooLarge e) {
+            return new Told(Answer.unsettled(EITHER, e.getMessage()), List.of());
+        }
+    }
+
+    /** Whether where two are shows that a line about the way they face is wrong. */
+    private boolean isTurnedAway() {
+        return ledger.sides().stream().anyMatch(s -> {
+            Interval along = ordinary.along(s.left(), s.right());
+            return along != null && (s.is() ? along.high().signum() < 0 : along.low().signum() > 0);
+        });
     }
 
     /** What an entry is, if that follows from its being whole or from a power of it, or {@code null}. */
@@ -278,6 +335,14 @@ final class Above {
         private final List<Words> wholes;
         final List<Claim> claims = new ArrayList<>();
         final Areas areas;
+        /** The mirror images of unknowns that are not known to be real. */
+        private final Map<Integer, Words> mirrors = new HashMap<>();
+        /** Those whose mirror image is being looked for. */
+        private final Set<Integer> open = new HashSet<>();
+        /** Names for the real numbers that come of unknowns with no known mirror image. */
+        private final Map<List<Words.Term>, Integer> named = new HashMap<>();
+        /** The same where it is one with itself, so that this is not below zero. */
+        private final Map<Words.Term, Integer> squares = new HashMap<>();
         /** Whether a power of -1 is not where its exponent says. */
         private boolean elsewhere;
         /** Unknowns that are known by how far a power of -1 turned. */
@@ -291,6 +356,10 @@ final class Above {
                 ids.add(id);
             }
             ledger.bounds().forEach(b -> ids.addAll(List.of(b.low(), b.high())));
+            if (!ledger.sides().isEmpty()) {
+                ledger.sides().forEach(s -> ids.addAll(List.of(s.left(), s.right())));
+                ledger.differences().forEach(d -> ids.addAll(List.of(d.left(), d.right())));
+            }
             if (ordinary.hasWholes()) {
                 ledger.differences().forEach(d -> ids.addAll(List.of(d.left(), d.right())));
             }
@@ -310,6 +379,7 @@ final class Above {
                     news |= isNew(b.low()) || isNew(b.high());
                 }
             }
+            ledger.sides().stream().filter(Ledger.Side::is).forEach(s -> news |= isNew(s.left()) || isNew(s.right()));
             Map<Integer, Interval> sizes = numbers(found);
             areas = new Areas(rules, sizes);
             powers.keySet().stream().filter(sizes::containsKey).forEach(id -> between(Words.of(Poly.variable(id)), sizes.get(id)));
@@ -489,6 +559,273 @@ final class Above {
             }
             boolean both = isReal(of(low), real) && isReal(of(high), real);
             return both && clashesWith(claim(high, low, !strict), real) ? Answer.of(Set.of(true)) : Answer.of(EITHER);
+        }
+
+        // ---- which way they face ----
+
+        Answer<Boolean> isTogether(int a, int b, Set<Integer> real) {
+            Words along = along(of(a), of(b), reals(claims, real));
+            if (along == null) {
+                return Answer.of(EITHER);
+            }
+            // This is a real number however it is written, so either it is above zero or it is not.
+            return clashesWith(new Claim(Words.ZERO, along, true), real) ? Answer.of(Set.of(false))
+                    : clashesWith(new Claim(along, Words.ZERO, false), real) ? Answer.of(Set.of(true)) : Answer.of(EITHER);
+        }
+
+        /** What was said of the way things face, as far as it can be read if these are real. */
+        private List<Claim> faced(Set<Integer> reals) {
+            List<Claim> out = new ArrayList<>();
+            for (Ledger.Side s : ledger.sides()) {
+                Words along = of(s.left()) == null || of(s.right()) == null ? null : along(of(s.left()), of(s.right()), reals);
+                if (along != null) {
+                    out.add(s.is() ? new Claim(Words.ZERO, along, true) : new Claim(along, Words.ZERO, false));
+                    // Each has a size, and with it signs can be followed from one line to the next.
+                    for (int id : new int[] {s.left(), s.right()}) {
+                        Words size = along(of(id), of(id), reals);
+                        if (size != null && !size.isNumber()) {
+                            out.add(new Claim(Words.ZERO, size, s.is()));
+                        }
+                    }
+                }
+            }
+            squares.forEach((term, id) -> out.add(new Claim(Words.ZERO, Words.of(Poly.variable(id)), isSaidNotZero(term))));
+            return out;
+        }
+
+        private boolean isSaidNotZero(Words.Term term) {
+            return ledger.differences().stream().filter(d -> of(d.left()) != null && of(d.right()) != null).map(d -> of(d.left()).minus(of(d.right())))
+                    .anyMatch(apart -> apart.terms().size() == 1 && apart.terms().containsKey(term));
+        }
+
+        /** {@code a b' + b a'}, where {@code a'} is the mirror image of {@code a}, or {@code null} if it cannot be written. */
+        private Words along(Words a, Words b, Set<Integer> reals) {
+            Words x = mirror(a, reals);
+            Words y = mirror(b, reals);
+            if (x != null && y != null) {
+                return rules.reduce(a.times(y).plus(b.times(x)));
+            }
+            if (!a.isOrdinary() || !b.isOrdinary()) {
+                return null;
+            }
+            Words out = Words.ZERO;
+            for (var s : a.terms().entrySet()) {
+                for (var t : b.terms().entrySet()) {
+                    Words part = along(s.getKey(), t.getKey(), reals);
+                    if (part == null) {
+                        return null;
+                    }
+                    out = out.plus(part.scale(s.getValue().times(t.getValue())));
+                }
+            }
+            return rules.reduce(out);
+        }
+
+        /** The same for two products. What comes of the unknowns with no known mirror image is a real number too, and gets a name. */
+        private Words along(Words.Term s, Words.Term t, Set<Integer> reals) {
+            Words.Term u = open(s, reals);
+            Words.Term v = open(t, reals);
+            Words by = rules.reduce(without(s, u).times(mirror(without(t, v), reals)));
+            Words back = mirror(by, reals);
+            if (back == null) {
+                return null;
+            }
+            Rational half = Rational.of(1, 2);
+            Words out = by.plus(back).scale(half).times(named(u, v, Words.Term.ONE));
+            for (var side : by.minus(back).scale(half).terms().entrySet()) {
+                // It is made of units such as i, with real numbers beside them.
+                Words.Term n = unit(side.getKey(), reals);
+                Words is = new Words(Map.of(n, Rational.ONE));
+                if (!is.scale(Rational.of(-1)).equals(mirror(is, reals))) {
+                    return null;
+                }
+                out = out.plus(without(side.getKey(), n).scale(side.getValue()).times(named(u, v, n)));
+            }
+            return out;
+        }
+
+        /** {@code n (u v' + v u')}, or with a minus in it if {@code n} is a unit such as {@code i}. The other way round only its sign can differ. */
+        private Words named(Words.Term u, Words.Term v, Words.Term n) {
+            boolean plain = n.equals(Words.Term.ONE);
+            if (u.equals(v)) {
+                if (!plain) {
+                    return Words.ZERO;
+                }
+                if (u.equals(Words.Term.ONE)) {
+                    return Words.of(Poly.of(Rational.of(2)));
+                }
+                if (!squares.containsKey(u)) {
+                    squares.put(u, FIRST_NAMED - named.size() - squares.size());
+                }
+                return Words.of(Poly.variable(squares.get(u)));
+            }
+            boolean turn = Words.ORDER.compare(u, v) < 0;
+            List<Words.Term> key = turn ? List.of(v, u, n) : List.of(u, v, n);
+            if (!named.containsKey(key)) {
+                named.put(key, FIRST_NAMED - named.size() - squares.size());
+            }
+            return Words.of(Poly.variable(named.get(key))).scale(Rational.of(turn && !plain ? -1 : 1));
+        }
+
+        /** The unknowns in it that have no known mirror image. */
+        private Words.Term open(Words.Term t, Set<Integer> reals) {
+            Map<Integer, Integer> out = new HashMap<>(t.ordinary());
+            out.keySet().removeIf(v -> mirror(v, reals) != null);
+            return new Words.Term(Map.copyOf(out), List.of());
+        }
+
+        /** The unknowns in it that are not known to be real. */
+        private static Words.Term unit(Words.Term t, Set<Integer> reals) {
+            Map<Integer, Integer> out = new HashMap<>(t.ordinary());
+            out.keySet().removeAll(reals);
+            return new Words.Term(Map.copyOf(out), List.of());
+        }
+
+        private static Words without(Words.Term t, Words.Term part) {
+            Map<Integer, Integer> out = new HashMap<>(t.ordinary());
+            out.keySet().removeAll(part.ordinary().keySet());
+            return new Words(Map.of(new Words.Term(Map.copyOf(out), List.of()), Rational.ONE));
+        }
+
+        /** The mirror image, or {@code null} if it is not known. That of a product is the product of theirs, the other way round. */
+        private Words mirror(Words w, Set<Integer> reals) {
+            Words out = Words.ZERO;
+            for (var e : w.terms().entrySet()) {
+                Words product = Words.of(Poly.of(e.getValue()));
+                for (var of : e.getKey().ordinary().entrySet()) {
+                    Words is = mirror(of.getKey(), reals);
+                    if (is == null) {
+                        return null;
+                    }
+                    for (int n = 0; n < of.getValue(); n++) {
+                        product = rules.reduce(product.times(is));
+                    }
+                }
+                List<Integer> word = e.getKey().word();
+                for (int k = word.size() - 1; k >= 0; k--) {
+                    Words letter = Words.letter(word.get(k));
+                    Words square = product(letter, letter);
+                    if (square == null || !isBelowZero(square)) {
+                        return null;
+                    }
+                    product = product.times(letter).scale(Rational.of(-1));
+                }
+                out = out.plus(product);
+            }
+            return rules.reduce(out);
+        }
+
+        private static boolean isBelowZero(Words w) {
+            return w.isNumber() && !w.isZero() && w.ordinary().number().signum() < 0;
+        }
+
+        /** The mirror image of an unknown: itself if it is real, and otherwise what its square or a power of it says, or {@code null}. */
+        Words mirror(int v, Set<Integer> reals) {
+            Words x = Words.of(Poly.variable(v));
+            if (reals.contains(v)) {
+                return x;
+            }
+            if (v < 0) {
+                return null;
+            }
+            if (mirrors.containsKey(v)) {
+                return mirrors.get(v) != null ? mirrors.get(v) : beside(v, reals);
+            }
+            Words out = null;
+            Words square = rules.reduce(x.times(x));
+            Rational by = square.terms().getOrDefault(new Words.Term(Map.of(v, 1), List.of()), Rational.ZERO);
+            Words rest = square.minus(x.scale(by));
+            if (rest.isNumber()) {
+                // The two zeros of x^2 - by x - rest add up to by. If they are not real, each is the mirror image of the other.
+                Rational more = rest.isZero() ? Rational.ZERO : rest.ordinary().number();
+                boolean isReal = by.times(by).plus(more.times(Rational.of(4))).signum() >= 0;
+                out = isReal ? x : Words.of(Poly.of(by)).minus(x);
+            } else {
+                Words before = x;
+                for (int n = 2; n <= MAX_PARTS && out == null; n++) {
+                    Words now = rules.reduce(before.times(x));
+                    if (now.equals(Words.ONE) || now.equals(Words.ONE.scale(Rational.of(-1)))) {
+                        // Its size is 1, so its mirror image is what undoes it.
+                        out = before.times(now);
+                    }
+                    before = now;
+                }
+            }
+            mirrors.put(v, out);
+            return out != null ? out : beside(v, reals);
+        }
+
+        /**
+         * The same from a line that it is in: if {@code v + r} is zero, the mirror image of {@code v} is {@code -r'}, and if that is only real, it is
+         * {@code v + r - r'}.
+         */
+        private Words beside(int v, Set<Integer> reals) {
+            if (!open.add(v)) {
+                return null;
+            }
+            try {
+                Words x = Words.of(Poly.variable(v));
+                for (Words zero : rules.said()) {
+                    Words rest = rest(zero, x);
+                    Words back = rest == null ? null : mirror(rest, reals);
+                    if (back != null) {
+                        return back.scale(Rational.of(-1));
+                    }
+                }
+                for (Claim c : claims) {
+                    for (Words side : List.of(c.low(), c.high())) {
+                        Words rest = rest(side, x);
+                        Words back = rest == null ? null : mirror(rest, reals);
+                        if (back != null) {
+                            return rules.reduce(x.plus(rest).minus(back));
+                        }
+                    }
+                }
+                return null;
+            } finally {
+                open.remove(v);
+            }
+        }
+
+        /** What stands beside {@code x} in {@code w} once it is there one time, or {@code null} if it is not there, or in more than one place. */
+        private static Words rest(Words w, Words x) {
+            Rational by = w.isOrdinary() ? w.terms().get(x.lead()) : null;
+            Words rest = by == null ? null : w.scale(Rational.ONE.over(by)).minus(x);
+            return rest == null || rest.unknowns().containsAll(x.unknowns()) ? null : rest;
+        }
+
+        /**
+         * What was said to be real has nothing beside it: after {@code 3 + y i <= 5} with a real {@code y}, that is 0. So it is its own mirror image, and
+         * what it differs by from that is a real number once it is multiplied by a unit such as {@code i}.
+         */
+        private void nothingBeside(List<Claim> claims, Set<Integer> reals, List<Fact> facts) {
+            Set<Integer> units = null;
+            for (Claim c : claims) {
+                for (Words w : List.of(c.low(), c.high())) {
+                    Words back = w.isNumber() || !w.isOrdinary() || reals.containsAll(w.unknowns()) ? null : mirror(w, reals);
+                    Words beside = back == null ? Words.ZERO : w.minus(back);
+                    if (beside.isZero()) {
+                        continue;
+                    }
+                    if (units == null) {
+                        units = units(claims);
+                    }
+                    for (int unit : units) {
+                        Words none = rules.reduce(beside.times(Words.of(Poly.variable(unit))));
+                        facts.add(new Fact(none, false));
+                        facts.add(new Fact(none.scale(Rational.of(-1)), false));
+                    }
+                }
+            }
+        }
+
+        /** The unknowns whose square is a number below zero. */
+        private Set<Integer> units(List<Claim> claims) {
+            Set<Integer> out = new TreeSet<>();
+            rules.said().forEach(w -> out.addAll(w.unknowns()));
+            claims.forEach(c -> out.addAll(c.fact().over().unknowns()));
+            out.removeIf(v -> v < 0 || !isBelowZero(rules.reduce(Words.of(Poly.variable(v).times(Poly.variable(v))))));
+            return out;
         }
 
         boolean clashesWith(Claim more, Set<Integer> real) {
@@ -822,13 +1159,16 @@ final class Above {
 
         // ---- whether they can all be so ----
 
-        boolean clashes(List<Claim> claims, Set<Integer> more) {
-            Set<Integer> reals = reals(claims, more);
+        boolean clashes(List<Claim> said, Set<Integer> more) {
+            Set<Integer> reals = reals(said, more);
+            List<Claim> claims = new ArrayList<>(said);
+            claims.addAll(faced(reals));
             List<Fact> facts = new ArrayList<>(claims.stream().map(Claim::fact).toList());
-            int said = facts.size();
+            nothingBeside(said, reals, facts);
+            int before = facts.size();
             for (int id : reals) {
                 Ordinary.Fits f = fits.get(id);
-                if (f != null && !bounds(id, f, facts.subList(0, said), facts)) {
+                if (f != null && !bounds(id, f, facts.subList(0, before), facts)) {
                     return true;
                 }
             }

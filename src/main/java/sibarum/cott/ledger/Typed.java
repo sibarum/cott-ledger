@@ -47,7 +47,17 @@ final class Typed {
 
     /** What is said of two sides. */
     enum Sign {
-        SAME, DIFFERS, BELOW, AT_MOST, ABOVE, AT_LEAST;
+        SAME, DIFFERS, BELOW, AT_MOST, ABOVE, AT_LEAST, TOGETHER, NOT_TOGETHER;
+
+        /** Whether it is about which way the two face. */
+        boolean isFacing() {
+            return this == TOGETHER || this == NOT_TOGETHER;
+        }
+
+        /** Whether it stands between two things only, since it says nothing of the first and the third. */
+        boolean isAlone() {
+            return this == DIFFERS || isFacing();
+        }
 
         boolean isUp() {
             return this == BELOW || this == AT_MOST;
@@ -96,6 +106,8 @@ final class Typed {
     private static final char ASK_DIFFERS = '#';
     /** Any of {@code < <= > >=}, saying or asking. */
     private static final char ORDER = '<';
+    /** {@code &} or {@code !&}, saying or asking. */
+    private static final char FACES = '&';
     private static final char NAME = 'a';
     private static final char NUMBER = '0';
     private static final char END = '.';
@@ -196,6 +208,10 @@ final class Typed {
             } else if (text.startsWith("!=", i)) {
                 out.add(new Token(DIFFERS, "!=", from));
                 i += 2;
+            } else if (c == '&' && !text.startsWith("&&", i) || text.startsWith("!&", i) && !text.startsWith("!&&", i)) {
+                i += c == '&' ? 1 : 2;
+                i += text.startsWith("?", i) ? 1 : 0;
+                out.add(new Token(FACES, text.substring(from, i), from));
             } else if (c == '<' || c == '>') {
                 i += text.startsWith("=", i + 1) ? 2 : 1;
                 i += text.startsWith("?", i) ? 1 : 0;
@@ -265,8 +281,10 @@ final class Typed {
                     Sign sign = sign(t);
                     boolean ask = t.text().endsWith("?");
                     if (!signs.isEmpty()) {
-                        if (sign == Sign.DIFFERS || signs.contains(Sign.DIFFERS)) {
-                            throw new Unreadable("a " + (asks || ask ? "!=?" : "!=") + " stands between two things only; use commas for more");
+                        Sign alone = sign.isAlone() ? sign : signs.stream().filter(Sign::isAlone).findFirst().orElse(null);
+                        if (alone != null) {
+                            String its = alone == Sign.DIFFERS ? "a !=" : alone == Sign.TOGETHER ? "an &" : "a !&";
+                            throw new Unreadable(its + (asks || ask ? "?" : "") + " stands between two things only; use commas for more");
                         }
                         if (ask != asks) {
                             throw new Unreadable("= says and =? asks; use a comma to do both kinds of thing apart");
@@ -341,7 +359,7 @@ final class Typed {
     }
 
     private static boolean isSign(char kind) {
-        return kind == '=' || kind == DIFFERS || kind == ASK_SAME || kind == ASK_DIFFERS || kind == ORDER;
+        return kind == '=' || kind == DIFFERS || kind == ASK_SAME || kind == ASK_DIFFERS || kind == ORDER || kind == FACES;
     }
 
     private static Sign sign(Token t) {
@@ -351,6 +369,8 @@ final class Typed {
             case "<" -> Sign.BELOW;
             case "<=" -> Sign.AT_MOST;
             case ">" -> Sign.ABOVE;
+            case "&" -> Sign.TOGETHER;
+            case "!&" -> Sign.NOT_TOGETHER;
             default -> Sign.AT_LEAST;
         };
     }

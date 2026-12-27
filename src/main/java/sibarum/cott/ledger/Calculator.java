@@ -33,6 +33,9 @@ public final class Calculator {
             2^x 2^y            is 2^(x + y); an exponent can be anything
             7 % 2              is what is left over, so x % 2 = 0 says that x
                                is even, and x % 1 = 0 that it is whole
+            x & y              says that two things face the same general way, less than
+                               a quarter turn apart: for real numbers, that they
+                               have the same sign; !& says not, and &? and !&? ask
             x = 1, y = 2       says both
             $C()               says what the macro stands for; $C(j) says it of j
             $C()?              asks whether all of that is so
@@ -117,6 +120,7 @@ public final class Calculator {
                         case DIFFERS -> ledger.differ(a, b);
                         case BELOW, AT_MOST -> ledger.bound(a, b, sign.isStrict());
                         case ABOVE, AT_LEAST -> ledger.bound(b, a, sign.isStrict());
+                        case TOGETHER, NOT_TOGETHER -> ledger.face(a, b, sign == Typed.Sign.TOGETHER);
                     }
                 }
             }
@@ -164,7 +168,7 @@ public final class Calculator {
                 return String.join("\n", typed.items().stream().map(i -> read(book, i)).toList());
             }
             if (alone > 0) {
-                return "cannot read that: some of it has an =, != or < and some has not";
+                return "cannot read that: some of it has an =, !=, < or & and some has not";
             }
             long asks = typed.items().stream().filter(Typed.Item::asks).count();
             if (asks > 0 && asks < typed.items().size()) {
@@ -269,6 +273,8 @@ public final class Calculator {
                     case AT_MOST -> a + " is not at most " + b + toAsk(a, "<=?", b);
                     case ABOVE -> a + " is not above " + b + toAsk(a, ">?", b);
                     case AT_LEAST -> a + " is not at least " + b + toAsk(a, ">=?", b);
+                    case TOGETHER -> a + " and " + b + " do not face the same way" + toAsk(a, "&?", b);
+                    case NOT_TOGETHER -> a + " and " + b + " face the same way" + toAsk(a, "!&?", b);
                 };
             }
         }
@@ -285,13 +291,19 @@ public final class Calculator {
             return false;
         }
         Answer<Boolean> is;
-        if (sign.isUp() || sign.isDown()) {
-            Above.Told told = book.above.isBelow(sign.isUp() ? a : b, sign.isUp() ? b : a, sign.isStrict());
+        if (sign.isUp() || sign.isDown() || sign.isFacing()) {
+            Above.Told told = told(book, a, b, sign);
             is = told.real().isEmpty() ? told.answer() : Answer.of(Set.of(true, false));
             return is.isSettled() && is.possible().contains(false);
         }
         is = same(book, a, b);
         return is.isSettled() && is.possible().contains(sign != Typed.Sign.SAME);
+    }
+
+    /** What {@link Above} says of a sign that it reads. */
+    private static Above.Told told(Book book, int a, int b, Typed.Sign sign) {
+        return sign.isFacing() ? book.above.isTogether(a, b, sign == Typed.Sign.TOGETHER)
+                : book.above.isBelow(sign.isUp() ? a : b, sign.isUp() ? b : a, sign.isStrict());
     }
 
     /** Whether two entries are the same by the laws. */
@@ -316,12 +328,11 @@ public final class Calculator {
         for (Pair pair : pairs) {
             int a = pair.a();
             int b = pair.b();
-            if (pair.sign().isUp() || pair.sign().isDown()) {
+            if (pair.sign().isUp() || pair.sign().isDown() || pair.sign().isFacing()) {
                 if (!laws) {
-                    return "not settled: what is above what needs the laws";
+                    return pair.sign().isFacing() ? "not settled: which way things face needs the laws" : "not settled: what is above what needs the laws";
                 }
-                boolean up = pair.sign().isUp();
-                Above.Told told = book.above.isBelow(up ? a : b, up ? b : a, pair.sign().isStrict());
+                Above.Told told = told(book, a, b, pair.sign());
                 if (told.answer().nothingFits()) {
                     return "nothing fits";
                 }

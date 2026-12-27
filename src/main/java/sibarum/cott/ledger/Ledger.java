@@ -39,6 +39,12 @@ public final class Ledger {
     /** {@code low} was said to be below {@code high}, or no higher if this is not {@code strict}. Only {@link Above} reads it. */
     public record Bound(int low, int high, boolean strict) {}
 
+    /**
+     * Two entries that were said to face the same general direction, less than a quarter of a turn apart, or not to if this is not {@code is}. Only
+     * {@link Above} reads it.
+     */
+    public record Side(int left, int right, boolean is) {}
+
     /** What is left of {@code total} when {@code side} was taken from it so often ({@link #rest}). Only {@link Ordinary} and {@link Above} read it. */
     record Rest(int total, int side, int rest) {}
 
@@ -48,6 +54,7 @@ public final class Ledger {
     private final List<Equation> equations = new ArrayList<>();
     private final List<Difference> differences = new ArrayList<>();
     private final List<Bound> bounds = new ArrayList<>();
+    private final List<Side> sides = new ArrayList<>();
     private final List<Settlement> settlements = new ArrayList<>();
     private final List<Link> links = new ArrayList<>();
     private final List<Coupling> couplings = new ArrayList<>();
@@ -150,6 +157,20 @@ public int power(int base, int exponent) {
         bound(zero, rest, false);
         bound(rest, side, true);
         return rest;
+    }
+
+    /** Says that two entries face the same general direction, so that neither is zero, or that they do not. */
+    public void face(int left, int right, boolean is) {
+        sides.add(new Side(check(left), check(right), is));
+        if (is) {
+            int zero = whole(0);
+            differ(left, zero);
+            differ(right, zero);
+        }
+    }
+
+    public List<Side> sides() {
+        return List.copyOf(sides);
     }
 
     public List<Rest> rests() {
