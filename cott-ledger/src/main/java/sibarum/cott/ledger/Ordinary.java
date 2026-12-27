@@ -565,18 +565,37 @@ public final class Ordinary {
         return found;
     }
 
-    /** The polynomial in 0 with the fewest powers that this is a zero of, or {@code null} if none was found. */
-    Poly least(int x) {
+    /** What the entry is a zero of, each once, in {@code it}, or {@code null} if nothing was found. */
+    private Poly zeros(int x, int it) {
         Value v = value(x);
-        int it = Basis.SPARE - 1;
         List<Poly> all = new ArrayList<>(left(sides(List.of(v))));
         all.add(Poly.variable(it).times(v.bottom()).minus(v.top()));
-        Poly only = only(all, it).filter(p -> p.degree(it) <= MAX_DEGREE).orElse(null);
+        return only(all, it).filter(p -> p.degree(it) <= MAX_DEGREE).map(p -> once(p, it)).orElse(null);
+    }
+
+    /** The fractions among the numbers that fit an ordinary entry, if only so many do. */
+    List<Rational> fractions(int x) {
+        build();
+        if (clash != null || tooLarge != null || value(x) == null) {
+            return List.of();
+        }
+        try {
+            int it = Basis.SPARE - 1;
+            Poly only = value(x).isNumber() ? null : zeros(x, it);
+            return value(x).isNumber() ? List.of(value(x).number()) : only == null ? List.of() : fractions(only, it);
+        } catch (Algebra.TooLarge e) {
+            return List.of();
+        }
+    }
+
+    /** The polynomial in 0 with the fewest powers that this is a zero of, or {@code null} if none was found. */
+    Poly least(int x) {
+        int it = Basis.SPARE - 1;
+        Poly only = zeros(x, it);
         if (only == null) {
             return null;
         }
         Poly out = Poly.ZERO;
-        only = once(only, it);
         for (Rational r : fractions(only, it)) {
             only = Basis.divide(only, Poly.variable(it).minus(Poly.of(r)));
         }
@@ -639,9 +658,7 @@ public final class Ordinary {
     }
 
     String nameOf(Ledger.Rest r) {
-        if (parent == null) {
-            build();
-        }
+        build();
         return "(" + typed(r.total(), new HashSet<>()).in(PRODUCT) + " % " + typed(r.side(), new HashSet<>()).in(POWER) + ")";
     }
 

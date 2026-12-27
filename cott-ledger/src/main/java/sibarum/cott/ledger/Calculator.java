@@ -95,7 +95,7 @@ public final class Calculator {
         /** Zeros that stand for a sign. */
         final Set<Integer> signs = new HashSet<>();
         final Turns turns = new Turns(ledger);
-        final Members members = new Members(ledger, ordinary, within, noLaws);
+        final Members members = new Members(ledger, ordinary, above, within, noLaws);
         final Readings readings = new Readings(ledger, this::name, signs);
 
         String name(int id) {
@@ -358,11 +358,33 @@ public final class Calculator {
             return book.members.isIn(x, member.name(), book.scopes.get(member.name()), laws, without);
         }
         Scopes.Told told = book.members.is(x, member.type(), laws, without);
-        return told.isIn().isSettled() || !laws || member.type() != Members.Type.WHOLE ? told : isWhole(again.get(), x);
+        if (told.isIn().isSettled() && told.when().isEmpty() || !laws) {
+            return told;
+        }
+        Scopes.Told other = member.type() == Members.Type.ORDINARY
+                ? isMember(book, x, new Typed.Member("fraction", Members.Type.FRACTION, true), without, again)
+                : member.type() == Members.Type.WHOLE ? isWhole(again.get(), x) : isFraction(again.get(), x);
+        // What is not of a smaller type may still be of this one.
+        boolean tells = other.isIn().isSettled() && (member.type() == Members.Type.WHOLE || other.isIn().possible().contains(true));
+        return tells && (!told.isIn().isSettled() || other.when().isEmpty()) ? other : told;
+    }
+
+    /** Whether what is left over when ones are taken away is a fraction, so that all of it is. The book is of no use after this. */
+    private static Scopes.Told isFraction(Book aside, int x) {
+        Above.Told real = aside.above.isBelow(x, x, false);
+        int rest = aside.turns.rest(x, aside.ledger.whole(1));
+        if (!real.answer().possible().equals(Set.of(true)) || aside.ordinary.clash() != null || aside.above.clash() != null) {
+            return new Scopes.Told(Answer.of(Set.of(true, false)), List.of());
+        }
+        Scopes.Told told = aside.members.is(rest, Members.Type.FRACTION, true, null);
+        Set<String> when = new LinkedHashSet<>(told.when());
+        when.addAll(real.real());
+        return new Scopes.Told(told.isIn(), List.copyOf(when));
     }
 
     /** Whether nothing is left over when ones are taken away, by the laws. The book is of no use after this. */
     private static Scopes.Told isWhole(Book aside, int x) {
+        Above.Told real = aside.above.isBelow(x, x, false);
         int zero = aside.ledger.whole(0);
         int rest = aside.turns.rest(x, aside.ledger.whole(1));
         // To ask for what is left over says that it is a real number, which may not fit.
@@ -370,8 +392,14 @@ public final class Calculator {
             return new Scopes.Told(Answer.of(Set.of(false)), List.of());
         }
         Answer<Boolean> same = same(aside, rest, zero);
-        if (same.unsettled() == null && same.isSettled()) {
+        if (same.unsettled() == null && same.isSettled() && !same.possible().contains(true)) {
             return new Scopes.Told(same, aside.ordinary.when(rest, zero));
+        }
+        if (same.unsettled() == null && same.isSettled() && real.answer().possible().equals(Set.of(true))) {
+            // That it is real must not come only from asking.
+            Set<String> when = new LinkedHashSet<>(aside.ordinary.when(rest, zero));
+            when.addAll(real.real());
+            return new Scopes.Told(same, List.copyOf(when));
         }
         aside.ledger.equate(rest, zero);
         boolean fits = aside.ordinary.clash() == null && aside.above.clash() == null;

@@ -347,7 +347,12 @@ no ordinary value fits w, so the laws are not used there
   fit with it, as `q^2 = 2` after `q is fraction`. Something is not `ordinary` if no ordinary value fits it, as for `i`, `j` and `k` after `$H()`.
 
   A type is what is known. With laws an unknown is worked with as if it were ordinary, and `x is? ordinary` is then `not settled, but x is taken to be ordinary`. Without
-  them nothing is assumed. Numbers that fit are not looked at yet: after `x^2 = 9`, `x is? whole` is not settled.
+  them nothing is assumed.
+
+  What comes of adding, subtracting and multiplying things of a type is of that type too, and so is what is left over with `%`. Dividing fractions gives a fraction, `if q is not 0` unless
+  that is known. With a whole `n`, `2^n` is a fraction, and whole after `n >= 0`. If only so many numbers fit, it is of a type that all of them are of: after `x^2 = 9`, `x` is
+  whole, and after `x^3 = 1` that is not settled, since two of the three are not real. After `y % 1 = 1/2`, `y` is a fraction. Not seen: that `w` is one after `w u = 1` for a
+  whole `u`. Without the laws only adding, subtracting and multiplying count.
 
   `x is y` cannot be read if `y` is no type, nor `x in y` if `y` is no scope, unless `is` or `in` was used as a name before.
 * `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are, unless

@@ -144,6 +144,89 @@ class MembersTest {
         says("yes", "is is? whole");
     }
 
+    @Test
+    void whatEveryNumberThatFitsIs() {
+        says("", "x^2 = 9, y = x + 1/2");
+        says("yes", "x is? whole");
+        says("no", "y is? whole");
+        says("yes", "y is? fraction");
+        says("", "(z - 3) (2z - 1) = 0");
+        notSettled("z is? whole");
+        says("yes", "z is? fraction");
+        says("", "z > 1");
+        says("yes", "z is? whole");
+        // Its decimal has nothing after the point as far as it is shown.
+        says("", "r^2 = 10^25 + 1, r > 0");
+        says("no", "r is? whole");
+        says("no", "r is? fraction");
+    }
+
+    /** To ask what is left over takes something to be real, and that must not decide the answer. */
+    @Test
+    void numbersThatAreNotRealCount() {
+        says("", "(x - 3) (x^2 + 1) = 0");
+        notSettled("x is? whole");
+        notSettled("x is? fraction");
+        says("", "x <= x");
+        says("yes", "x is? whole");
+    }
+
+    @Test
+    void dividingFractions() {
+        says("", "p is fraction, q is fraction, r = p/q");
+        says("yes, if q is not 0", "p/q is? fraction");
+        says("yes, if q is not 0", "r is? fraction");
+        notSettled("q^(-2) is? fraction");
+        says("", "q != 0");
+        says("yes", "r is? fraction");
+        says("yes", "q^(-2) is? fraction");
+        says("no", "1/0 is? fraction");
+    }
+
+    @Test
+    void powersWithAWholeExponent() {
+        says("", "n is whole");
+        says("yes", "(-1)^n is? whole");
+        says("yes", "2^n is? fraction");
+        notSettled("2^n is? whole");
+        notSettled("0^n is? fraction");
+        says("", "n >= 0");
+        says("yes", "2^n is? whole");
+        notSettled("(1/2)^n is? whole");
+    }
+
+    @Test
+    void whatIsLeftOver() {
+        says("", "n is whole, p is fraction");
+        says("yes", "n % 5 is? whole");
+        says("yes", "p % 1 is? fraction");
+        notSettled("p % 1 is? whole");
+        says("", "x % 2 = 0, y % 1 = 1/2");
+        says("yes", "x is? whole");
+        says("yes", "x is? fraction");
+        says("no", "y is? whole");
+        says("yes", "y is? fraction");
+        says("", "z % 3 = 2^(1/2)");
+        notSettled("z is? fraction");
+        c.enter(":nolaws");
+        notSettled("k % 1 is? whole");
+    }
+
+    /** An unknown with a few zeros that are known, by what they are. */
+    @Test
+    void typesOfZeros() {
+        Random random = new Random(3);
+        for (int n = 0; n < 25; n++) {
+            Calculator one = new Calculator();
+            int a = random.nextInt(9) - 4;
+            int b = random.nextInt(9) - 4;
+            int d = 1 + random.nextInt(3);
+            one.enter("(x - (" + a + ")) (" + d + " x - (" + b + ")) = 0");
+            assertEquals("yes", one.enter("x is? fraction"), a + ", " + b + "/" + d);
+            assertEquals(b % d == 0, one.enter("x is? whole").equals("yes"), a + ", " + b + "/" + d);
+        }
+    }
+
     /** Sums of whole numbers over a number, against what they are for a few values. */
     @Test
     void yesOnlyWhereItIsSoForEveryValue() {

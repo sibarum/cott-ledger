@@ -18,8 +18,8 @@ The types are `whole`, `fraction`, `ordinary` and `any`. Each is part of the nex
 next type. Names of type `ordinary` in one `for` are ordinary together, since `i` and `j` each go past numbers but not past each other.
 
 1. [x] **`is` and `in`**, with `!is`, `is?`, `!is?` and the same for `in`. The reference says how they work.
-2. [ ] **Work out more types from the lines.** Sums, differences and products of what is whole are whole already, and so is what was said to be the same as
-   one. Not seen yet: after `x^2 = 9` both numbers that fit are whole.
+2. [x] **Types from the lines**: from how something is made, from the numbers that fit it, and from what is left over. Not seen yet: after `w u = 1` with
+   a whole `u`, `w` is a fraction.
 3. [ ] **Read the head of a `for`**, with mixed types and conditions after `with`.
 4. [ ] **Ask with `for`**, as in `for any a, b: a b =? b a`.
 5. [ ] **Say rules with `for`**, at first only with `:nolaws`. There is a limit to how often rules are used, and past it the answer is "not settled".
