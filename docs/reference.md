@@ -355,6 +355,16 @@ no ordinary value fits w, so the laws are not used there
   whole `u`. Without the laws only adding, subtracting and multiplying count.
 
   `x is y` cannot be read if `y` is no type, nor `x in y` if `y` is no scope, unless `is` or `in` was used as a name before.
+* `for any a, whole b with b > 0: a b =? b a` asks whether something is so for every `a` and `b` of these types for which what comes after `with` is so. A type holds for the
+  names after it up to the next one. Those names have nothing to do with the same names outside. Any other name is the one outside, and if it was never used before you are told so.
+  `for` can only ask so far, not say.
+
+  Each name is taken as an unknown of its type of which nothing else is known, so what is found holds for all. The answer is `yes`, or `yes` with what has to be so for that. The laws are only for what
+  is ordinary, so with a name of type `any` that is one of those conditions, unless no law was needed or the conditions say that it is a real number. Names of type `ordinary` are
+  ordinary together. If it is not a plain `yes`, up to 120 choices of a few small numbers are tried, with `2^(1/2)` and `(-1)^(1/2)` for `ordinary` and `any`. If all conditions are certainly so for one
+  and what is asked is certainly not, the answer is `no, as with` that one. If neither shows anything it is "not settled": there may still be something for which it fails.
+
+  Without the laws it is `yes` only if it follows from the lines. That it does not is no `no`, and only whole numbers are shown as examples against it.
 * `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are, unless
   there are names in them that are the macro's own.
 * `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.

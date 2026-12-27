@@ -27,6 +27,9 @@ import java.util.Set;
  * <p>A scope is a name for all that can be made from some things ({@link Scopes}), as {@code F is made from x, r}. {@code x^2 in F} says that
  * something is in it, and {@code n is whole} that something is of a type ({@link Members}). {@code !in} and {@code !is} say that it is not, and a {@code ?}
  * right after any of these asks. The words are only read like this between two things, and are names anywhere else.
+ *
+ * <p>{@code for any a, whole b with b > 0: a b = b a} is about every {@code a} and {@code b} of these types for which what comes after {@code with} is so.
+ * A type holds for the names after it up to the next one. These names have nothing to do with the same names outside, and any other is the one outside.
  */
 final class Typed {
 
@@ -100,8 +103,14 @@ final class Typed {
         }
     }
 
-    /** What stands between the commas. If it defines a macro, a function or a scope there is nothing else in it. */
-    record Line(List<Item> items, boolean defines) {}
+    /** What stands between the commas. If it defines a macro, a function or a scope there is nothing else in it. Without a {@code for}, {@code head} is {@code null}. */
+    record Line(List<Item> items, boolean defines, Head head) {}
+
+    /** What a {@code for} is about, and what has to be so for that. */
+    record Head(List<Variable> variables, List<Item> with) {}
+
+    /** A name in the head of a {@code for}, with an unknown of its own. */
+    record Variable(String name, Members.Type type, int entry) {}
 
     /** What a parameter is if nothing is given for it, or {@code null} if something has to be. */
     private record Parameter(String name, List<Token> otherwise) {}
@@ -154,6 +163,7 @@ final class Typed {
     private final int[] count;
     private int next;
     private int depth;
+    private Map<String, String> values = Map.of();
 
     private Typed(String text, List<Token> tokens, Ledger ledger, Map<String, Integer> names, Map<String, Integer> all, String owner, Map<String, Macro> macros,
             Map<String, Scopes.Scope> scopes, Map<String, Given> given, Set<Integer> signs, Turns turns, boolean byMacro, boolean isFunction, int[] count) {
@@ -179,7 +189,15 @@ final class Typed {
      */
     static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Map<String, Scopes.Scope> scopes,
             Set<Integer> signs, Turns turns) {
-        return new Typed(text, tokens(text), ledger, names, names, null, macros, scopes, Map.of(), signs, turns, false, false, new int[1]).line();
+        return read(text, ledger, names, macros, scopes, signs, turns, Map.of());
+    }
+
+    /** The same, but with these {@code values} for names in the head of a {@code for}, in place of unknowns. */
+    static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Map<String, Scopes.Scope> scopes,
+            Set<Integer> signs, Turns turns, Map<String, String> values) {
+        Typed typed = new Typed(text, tokens(text), ledger, names, names, null, macros, scopes, Map.of(), signs, turns, false, false, new int[1]);
+        typed.values = values;
+        return typed.line();
     }
 
     /** The same place, reading a part of a macro. If that is {@code its} own, it starts with no names but {@code given}. */
@@ -257,15 +275,88 @@ final class Typed {
     private Line line() {
         if (defines()) {
             define();
-            return new Line(List.of(), true);
+            return new Line(List.of(), true, null);
         }
         if (isName(0) && isWord(1, "is") && isWord(2, "made") && isWord(3, "from")) {
             scope();
-            return new Line(List.of(), true);
+            return new Line(List.of(), true, null);
+        }
+        if (isFor()) {
+            return forEvery();
         }
         List<Item> items = items();
         end();
-        return new Line(items, false);
+        return new Line(items, false, null);
+    }
+
+    // ---- for ----
+
+    /** Whether the line starts with a {@code for} that is not a name. It is not one if a {@code :} comes later, or a type and a name if it was not used as one before. */
+    private boolean isFor() {
+        return isWord(0, "for") && isName(1)
+                && (tokens.stream().anyMatch(t -> t.kind() == ':') || isType(1) && !names.containsKey("for"));
+    }
+
+    /** Whether a type is there with a name after it. Without one it is a name itself. */
+    private boolean isType(int ahead) {
+        return isName(ahead) && isName(ahead + 1) && !isWord(ahead + 1, "with") && Members.Type.of(tokens.get(next + ahead).text()) != null;
+    }
+
+    private Line forEvery() {
+        next++;
+        List<Variable> variables = new ArrayList<>();
+        Map<String, Given> its = new HashMap<>();
+        Members.Type type = null;
+        do {
+            if (isType(0)) {
+                type = Members.Type.of(tokens.get(next++).text());
+            }
+            Token t = tokens.get(next);
+            if (t.kind() != NAME) {
+                throw unexpected();
+            }
+            next++;
+            if (kind() == NAME && !isWord(0, "with")) {
+                throw new Unreadable(t.text() + " is not a type; those are " + Members.Type.all());
+            }
+            if (type == null) {
+                throw new Unreadable("say of what type " + t.text() + " is, as in for any " + t.text());
+            }
+            if (its.containsKey(t.text())) {
+                throw new Unreadable(t.text() + " is there twice before the :");
+            }
+            String value = values.get(t.text());
+            int entry = value == null ? ledger.unknown()
+                    : new Typed(value, tokens(value), ledger, names, all, owner, macros, scopes, Map.of(), signs, turns, byMacro, isFunction, count).sum();
+            variables.add(new Variable(t.text(), type, entry));
+            its.put(t.text(), Given.value(entry, t.text()));
+        } while (take(','));
+        Typed rest = new Typed(text, tokens, ledger, names, all, owner, macros, scopes, its, signs, turns, byMacro, isFunction, count);
+        rest.next = next;
+        List<Item> with = List.of();
+        if (rest.isWord(0, "with")) {
+            rest.next++;
+            with = rest.items();
+            if (with.stream().anyMatch(Item::isAlone)) {
+                throw new Unreadable("everything after with has to have an =, !=, < or is; what it is for comes before with");
+            }
+            if (with.stream().anyMatch(Item::asks)) {
+                throw new Unreadable("what comes after with is a condition and cannot ask; put the ? after the :");
+            }
+        }
+        if (!rest.take(':')) {
+            throw rest.kind() == END ? new Unreadable("a : is missing, with what is so after it") : rest.unexpected();
+        }
+        List<Item> items = rest.items();
+        rest.end();
+        if (items.stream().anyMatch(Item::isAlone)) {
+            throw new Unreadable("everything after the : has to have an =, !=, < or is");
+        }
+        long asks = items.stream().filter(Item::asks).count();
+        if (asks > 0 && asks < items.size()) {
+            throw new Unreadable("some of it asks and some of it says");
+        }
+        return new Line(items, false, new Head(List.copyOf(variables), List.copyOf(with)));
     }
 
     private void end() {
@@ -344,7 +435,7 @@ final class Typed {
     }
 
     /**
-     * Whether {@code is} or {@code in} is next and not a name. It is not if a {@code ?} comes after it, or a type or a scope and nothing more. If neither
+     * Whether {@code is} or {@code in} is next and not a name. It is not if a {@code ?} comes after it, or a type or a scope and nothing more but a {@code ,} or a {@code :}. If neither
      * is known by that name it is still not one, unless it was used as one before.
      */
     private boolean isMember() {
@@ -358,7 +449,7 @@ final class Typed {
         if (tokens.get(next + 1).kind() == '?') {
             return true;
         }
-        if (!isName(1) || "?,".indexOf(tokens.get(next + 2).kind()) < 0 && tokens.get(next + 2).kind() != END) {
+        if (!isName(1) || "?,:".indexOf(tokens.get(next + 2).kind()) < 0 && tokens.get(next + 2).kind() != END) {
             return false;
         }
         String word = tokens.get(next).text();

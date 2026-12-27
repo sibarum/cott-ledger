@@ -20,8 +20,8 @@ next type. Names of type `ordinary` in one `for` are ordinary together, since `i
 1. [x] **`is` and `in`**, with `!is`, `is?`, `!is?` and the same for `in`. The reference says how they work.
 2. [x] **Types from the lines**: from how something is made, from the numbers that fit it, and from what is left over. Not seen yet: after `w u = 1` with
    a whole `u`, `w` is a fraction.
-3. [ ] **Read the head of a `for`**, with mixed types and conditions after `with`.
-4. [ ] **Ask with `for`**, as in `for any a, b: a b =? b a`.
+3. [x] **Read the head of a `for`**, with mixed types and conditions after `with`. A name that is not in the head is the one outside.
+4. [x] **Ask with `for`**, as in `for any a, b: a b =? b a`. The answer is `yes`, what has to be so for that, or `no` with an example.
 5. [ ] **Say rules with `for`**, at first only with `:nolaws`. There is a limit to how often rules are used, and past it the answer is "not settled".
    A rejection names the values it fails for.
 

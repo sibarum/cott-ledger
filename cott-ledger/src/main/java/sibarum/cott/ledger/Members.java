@@ -86,6 +86,8 @@ final class Members {
         }
         List<Integer> from = new ArrayList<>(scope.from());
         others(without).filter(c -> c.member().is() && c.member().type() == null && c.member().name().equals(name)).forEach(c -> from.add(c.entry()));
+        // Every fraction is in every scope.
+        others(without).filter(c -> c.member().is() && c.member().type() != null && c.member().type().compareTo(Type.FRACTION) <= 0).forEach(c -> from.add(c.entry()));
         return scopes.isIn(x, new Scopes.Scope(scope.text(), from), laws);
     }
 

@@ -602,6 +602,29 @@ Rejected! Reason: y is not 1/2
 Nobody said that `x` is ordinary. It is worked with as if it were, as you would do yourself, but if you ask, you are told that this is not known.
 Without a `?` the same words say it, and `!is` says the opposite.
 
+## Is it always so?
+
+`for` asks whether something is so for everything of a type:
+
+```
+> for any a, b: a b =? b a
+yes, if a and b are ordinary
+> for fraction a, b: (-1)^a (-1)^b =? (-1)^(a + b)
+yes
+> for fraction a, b: ((-1)^a)^b =? (-1)^(a b)
+no, as with a = 2, b = 1/2
+```
+
+`any` means anything at all, and there are things for which the order of `*` matters. So the first answer has a condition. One example is enough
+for a `no`, and you are given it. Conditions of your own come after `with`:
+
+```
+> for whole n: 2^n is? whole
+no, as with n = -1
+> for whole n with n >= 0: 2^n is? whole
+yes
+```
+
 ## More than one direction
 
 A function of both `x` and `y` has a slope in each direction. So say `$Calculus()` twice, with other names the second time, and that the two
