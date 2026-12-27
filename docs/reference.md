@@ -145,7 +145,7 @@ all good entries.
   only if they make two numbers one, or two things that were said to differ, with no law but the tables of numbers. Roots and powers of numbers count as
   numbers there, so `2^(1/2) = 3` is rejected. That is not seen for a part of a power of a number off the line, as in `(1 + (-1)^(1/2))^(1/2)`.
 
-`Ordinary`, `NoLaws` and `Readings` are the only readings that read `equate` and `differ`. `Above` compares what `bound(a, b, strict)` said is below what, and goes by
+`Ordinary`, `NoLaws` and `Readings` are the only readings that read `equate` and `differ`. `Above` compares what `bound(a, b, strict)` said is below what, and what `face(a, b, is)` said faces the same way, and goes by
 what `Ordinary` makes of the rest. `rest(a, b)` writes a new unknown for what is left of `a`, and says so. Only these two read that.
 
 In the first two, one rule does all the work: a side of a pair with sum `s` and product `p` has
@@ -210,8 +210,8 @@ no ordinary value fits w, so the laws are not used there
 * `!=` says that two things differ: after `x != 0`, `x/x` is `1` with no condition. `x !=? 2` asks, and the answer is `yes` or `no`. It stands
   between two things only.
 * `<`, `<=`, `>` and `>=` say what is below or above what, and `<?`, `<=?`, `>?` and `>=?` ask. They and `=` can stand in a row, as in
-  `0 < x <= y = z`, if all of them face one way. `a <= b` says that both are real numbers and that `b - a` is not below zero, so `x <= x` says no more
-  than that `x` is real, and `i > 0` does not fit with `i^2 = -1`. `<` also says that they differ. An unknown need not be real, so `x^2 >=? 0` is
+  `0 < x <= y = z`, if all of them face one way. `a <= b` says that both are real numbers, or made of real numbers side by side as below, and that `b - a` is not below zero, so `x <= x` says no more
+  than that `x` is real, and `i > 0` does not fit with `i^2 = -1`. If you ask, you are told that there is no order, and why. `<` also says that they differ. An unknown need not be real, so `x^2 >=? 0` is
   `yes, if x is a real number`. Numbers that do not fit are no longer shown: after `x^2 = 4, x > 0`, `x` is `2`.
 
   A question is answered by taking the opposite and looking for a sum that comes to a number below zero (`Above`). It is made of what was said, products of two of
@@ -227,6 +227,13 @@ no ordinary value fits w, so the laws are not used there
   thing that is above zero for `Above`. It does not change if `i` and `-i` trade places, or if both sides are multiplied by the same number other than `0`. A real number is its own mirror image. For
   one that is not, it is found from its square, from a power of it that is `1` or `-1`, or from a line that says that something with it is real: after
   `x + i <= 5`, `x &? -i` is `yes`. For quaternions the mirror image of a product is that of its sides the other way round.
+* If `h^2 = 1` though `h` is neither `1` nor `-1`, whatever is made of `h` is two real numbers side by side: what it is with `1` for `h`, and with `-1`. `a < b`, `a <= b` and `a & b` say
+  it of both. So `2h < 5`, but neither of `0` and `h` is above the other, and `0 < 1 + h` is not so, though `0 <= 1 + h` is. If `eps^2 = 0`, only what is left without `eps` is compared:
+  `0 < 1 + eps`, and neither of `0` and `eps` is above the other. There are no turns here, so `&` says that each part has the same sign.
+
+  For `h` this is the usual order of pairs, but for one thing: `<` is often taken to mean `<=` and not the same, and then `0 < 1 + h`. Here `a < b` is `b - a & 1`, as it is for real numbers.
+  With `t + x h` as a time and a place, `a < b` says that something slower than light gets from `a` to `b`, and `a <= b` that light may too. `eps` is often taken to be above zero and below every
+  fraction above zero. That is not assumed here, since `-eps` would do as well.
 * An area is measured (`Areas`). To the ledger `D` and `J` are only things with some lines about them. If those lines are the ones of `$Calculus()`, then `D` is read as the slope by a
   real number `x`, `J` as the area from where it starts, and a `u` with `u x = a u, u v = 1` as reading off at `a`. So `u J r v` is the area under `r` from there to `a`. That reading is
   not among the lines, and it is all that is known here of what an area is. `r` has to be one polynomial in `x` over another, by a line such as `r (1 + x^2) = 1`, and to commute with `x`.
@@ -483,7 +490,8 @@ are for reading only and never decide anything.
 * **`Above` settles few values.** After `x <= y, y <= x`, `x =? y` is `same`, but `x` is still shown as `x`. Only what is whole, or has a known power, is shown as the
   numbers that are left. Nothing but the calculator reads what is below what, and
   `:nolaws` keeps only that the two sides of a `<` differ. The root of an unknown is taken to be the positive one only if the unknown is known to be above zero.
-* **`&` knows no mirror image of split-complex or dual numbers**, so after `$Split()` even `h &? h` is not settled. Where that of an unknown is not known, only sums are followed:
+* **`<` and `&` go by parts only for one letter with a square.** With two of them, such as two dual numbers, or if the parts are no fractions, it is "not settled". `a !& b` is
+  kept of split-complex numbers, but not used, since it does not say which part differs. Where the mirror image of an unknown is not known, only sums are followed:
   after `x & 1, y & 1`, `x + y &? 1` is `yes`. After `x !& x`, `x =? 0` is not settled, though nothing else fits.
 * **What `Residues` forgets.** From a result and its right side, the value of the left side is always known, but not always what it remembered:
   * `1/1` is `1` and owes nothing, so it is the same as `1^2/1`, as `0/0` is the same as `(1 * 0)/0`. Only values mix up counts, and only such a pair;

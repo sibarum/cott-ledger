@@ -49,7 +49,7 @@ class SameWayTest {
         says("yes", "1 + i &? i");
         says("no", "1 + i &? 1 - i");
         // There is still no order.
-        says("no", "i <? 2i");
+        says("no order: i^2 is below 0", "i <? 2i");
     }
 
     @Test
@@ -94,14 +94,25 @@ class SameWayTest {
         says("yes", "1 + k &? 1");
     }
 
-    /** Nothing says what the mirror image of these is. */
+    /** These do not turn. They are one or two real numbers side by side, and each has to have the same sign. */
     @Test
-    void splitAndDualNumbersAreOpen() {
+    void splitAndDualNumbersByParts() {
         c.enter("$Split()");
-        says(OPEN, "h &? h");
+        says("yes", "h &? h");
+        says("no", "h &? 1");
+        says("no", "-h &? h");
+        says("yes", "2 + h &? 1");
+        // Nothing undoes this, so like 0 it faces no way.
+        says("no", "1 + h &? 1 + h");
+        rejected("h & 1");
+        says("", "i^2 = -1");
+        says("yes", "i h &? i h");
+        says("no", "i h &? i");
         says("", ":clear");
         c.enter("$Dual()");
-        says(OPEN, "eps &? eps");
+        says("no", "eps &? eps");
+        says("yes", "1 + eps &? 1");
+        says("no", "1 + eps &? -1");
     }
 
     @Test

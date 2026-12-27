@@ -136,7 +136,7 @@ public int power(int base, int exponent) {
         return List.copyOf(differences);
     }
 
-    /** Says that both are real numbers, and that {@code low} is below {@code high}, or no higher if this is not {@code strict}. */
+    /** Says that both are real numbers, or made of some side by side ({@link Above}), and that {@code low} is below {@code high}, or no higher if this is not {@code strict}. */
     public void bound(int low, int high, boolean strict) {
         bounds.add(new Bound(check(low), check(high), strict));
         if (strict) {

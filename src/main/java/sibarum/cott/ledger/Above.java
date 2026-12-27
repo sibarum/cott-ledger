@@ -14,7 +14,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * What follows from lines that put one value below another. {@code a <= b} says that both are real numbers and that {@code b - a} is not
+ * What follows from lines that put one value below another. {@code a <= b} says that both are real numbers, or made of some side by side, and that {@code b - a} is not
  * below zero.
  *
  * <p>What is not below zero may be added up, multiplied by a fraction above zero, and multiplied by another, and a square of a real number
@@ -28,6 +28,10 @@ import java.util.TreeSet;
  * <p>{@code a & b} says that two face the same general direction. With {@code a'} for the mirror image of {@code a}, which has {@code -i} for {@code i},
  * that is {@code a b' + b a' > 0}, and this is a real number whatever {@code a} and {@code b} are. So it is one more of the sums above ({@code Known.along}). A real
  * number is its own mirror image. That of an unknown is not known unless the unknown is, and then only what is made of such sums is found.
+ *
+ * <p>Where {@code h^2 = 1} though {@code h} is neither {@code 1} nor {@code -1}, whatever is made of {@code h} is two real numbers side by side: what it is with {@code 1} for
+ * {@code h}, and with {@code -1}. What is said of the whole is said of both parts ({@code Known.ways}), so of two there may be none that is above the other. Where
+ * {@code eps^2 = 0} there is one part, with {@code 0} for {@code eps}.
  *
  * <p>What an entry comes to is left to {@link Ordinary}. Order need not matter for what is compared: {@code u J r v} can be a real number
  * though none of its letters is.
@@ -157,6 +161,32 @@ final class Above {
             return new Told(out, List.of());
         } catch (Algebra.TooLarge e) {
             return new Told(Answer.unsettled(EITHER, e.getMessage()), List.of());
+        }
+    }
+
+    /** Why neither of two can be above the other or the same, if {@link #isBelow} says no both ways for a reason of this kind. Otherwise {@code null}. */
+    String noOrder(int a, int b, String first, String second) {
+        if (ordinary.clash() != null) {
+            return null;
+        }
+        try {
+            Known known = new Known(a, b);
+            if (known.of(a) == null || known.of(b) == null) {
+                return null;
+            }
+            for (int id : new int[] {a, b}) {
+                for (Known.Way way : known.ways(known.of(id))) {
+                    Words w = way.of(known.of(id));
+                    if (known.clashesWith(new Claim(w, w, false), Set.of())) {
+                        return known.belowZero(w).map(ordinary::nameOf).map(n -> (n.matches("[\\p{L}\\p{Nd}_]+") ? n : "(" + n + ")") + "^2 is below 0")
+                                .orElse((id == a ? first : second) + " is not a real number");
+                    }
+                }
+            }
+            return known.ways(known.of(a), known.of(b)).getFirst().isPart() && !known.isBelow(a, b, false, Set.of()).possible().contains(true)
+                    && !known.isBelow(b, a, false, Set.of()).possible().contains(true) ? "neither of " + first + " and " + second + " is above the other" : null;
+        } catch (Algebra.TooLarge e) {
+            return null;
         }
     }
 
@@ -374,7 +404,12 @@ final class Above {
             wholes = shapes.wholes();
             for (Ledger.Bound b : ledger.bounds()) {
                 if (of(b.low()) != null && of(b.high()) != null) {
-                    claims.add(claim(b.low(), b.high(), b.strict()));
+                    List<Way> ways = ways(of(b.low()), of(b.high()));
+                    if (ways.getFirst().isPart()) {
+                        ways.forEach(way -> claims.add(new Claim(way.of(of(b.low())), way.of(of(b.high())), b.strict())));
+                    } else {
+                        claims.add(claim(b.low(), b.high(), b.strict()));
+                    }
                 } else {
                     news |= isNew(b.low()) || isNew(b.high());
                 }
@@ -553,7 +588,111 @@ final class Above {
             return new Claim(of(low), of(high), strict || same.isSettled() && !same.possible().contains(true));
         }
 
+        // ---- numbers side by side ----
+
+        /** One real number that an entry is made of, with {@code number} in place of {@code letter}. If {@code letter} is -1 it is the entry itself. */
+        private record Way(int letter, Rational number) {
+
+            boolean isPart() {
+                return letter >= 0;
+            }
+
+            Words of(Words w) {
+                if (!isPart()) {
+                    return w;
+                }
+                Words out = Words.ZERO;
+                for (var e : w.terms().entrySet()) {
+                    Rational c = e.getValue();
+                    for (int k = 0; k < e.getKey().word().size(); k++) {
+                        c = c.times(number);
+                    }
+                    if (!c.isZero()) {
+                        out = out.plus(new Words(Map.of(new Words.Term(e.getKey().ordinary(), List.of()), c)));
+                    }
+                }
+                return out;
+            }
+        }
+
+        /** What these are side by side, if there is one letter in them and it has a square such as 1 or 0. */
+        List<Way> ways(Words... all) {
+            Set<Integer> letters = new TreeSet<>();
+            for (Words w : all) {
+                letters.addAll(w.letters());
+            }
+            List<Way> whole = List.of(new Way(-1, Rational.ZERO));
+            if (letters.size() != 1) {
+                return whole;
+            }
+            int id = letters.iterator().next();
+            Words x = Words.letter(id);
+            Words square = product(x, x);
+            Rational by = square == null ? null : square.terms().getOrDefault(x.lead(), Rational.ZERO);
+            Words rest = square == null ? null : square.minus(x.scale(by));
+            if (rest == null || !rest.isNumber()) {
+                return whole;
+            }
+            // The zeros of x^2 - by x - rest, if they are fractions.
+            Rational more = rest.isZero() ? Rational.ZERO : rest.ordinary().number();
+            Rational root = root(by.times(by).plus(more.times(Rational.of(4))));
+            Rational half = Rational.of(1, 2);
+            return root == null ? whole : root.isZero() ? List.of(new Way(id, by.times(half)))
+                    : List.of(new Way(id, by.plus(root).times(half)), new Way(id, by.minus(root).times(half)));
+        }
+
+        /** {@code null} if it is no fraction. */
+        private static Rational root(Rational r) {
+            if (r.signum() < 0) {
+                return null;
+            }
+            BigInteger top = r.num().sqrt();
+            BigInteger bottom = r.den().sqrt();
+            return top.multiply(top).equals(r.num()) && bottom.multiply(bottom).equals(r.den()) ? new Rational(top, bottom) : null;
+        }
+
+        /** Something in it whose square is a number below zero. */
+        java.util.Optional<Integer> belowZero(Words w) {
+            for (int v : w.unknowns()) {
+                if (v >= 0 && isBelowZero(rules.reduce(Words.of(Poly.variable(v).times(Poly.variable(v)))))) {
+                    return java.util.Optional.of(v);
+                }
+            }
+            for (int v : w.letters()) {
+                Words square = product(Words.letter(v), Words.letter(v));
+                if (square != null && isBelowZero(square)) {
+                    return java.util.Optional.of(v);
+                }
+            }
+            return java.util.Optional.empty();
+        }
+
+        /** Whether all are so. */
+        private static Answer<Boolean> every(List<Answer<Boolean>> parts) {
+            return parts.stream().anyMatch(p -> !p.possible().contains(true)) ? Answer.of(Set.of(false))
+                    : parts.stream().allMatch(p -> p.possible().equals(Set.of(true))) ? Answer.of(Set.of(true)) : Answer.of(EITHER);
+        }
+
+        private Answer<Boolean> isBelow(Words low, Words high, boolean strict, Set<Integer> real) {
+            if (clashesWith(new Claim(low, high, strict), real)) {
+                return Answer.of(Set.of(false));
+            }
+            return isReal(low, real) && isReal(high, real) && clashesWith(new Claim(high, low, !strict), real) ? Answer.of(Set.of(true)) : Answer.of(EITHER);
+        }
+
         Answer<Boolean> isBelow(int low, int high, boolean strict, Set<Integer> real) {
+            List<Way> ways = ways(of(low), of(high));
+            if (ways.getFirst().isPart()) {
+                Words apart = of(high).minus(of(low));
+                if (ways.size() == 1 && !strict) {
+                    // What is beside the one part, such as eps, is not above zero and not below, so without it they are the same or in order.
+                    Words beside = new Words(apart.terms()).minus(ways.getFirst().of(apart));
+                    if (!beside.isZero()) {
+                        return beside.terms().keySet().stream().allMatch(t -> t.ordinary().isEmpty()) ? isBelow(low, high, true, real) : Answer.of(EITHER);
+                    }
+                }
+                return every(ways.stream().map(w -> isBelow(w.of(of(low)), w.of(of(high)), strict, real)).toList());
+            }
             if (clashesWith(claim(low, high, strict), real)) {
                 return Answer.of(Set.of(false));
             }
@@ -564,7 +703,11 @@ final class Above {
         // ---- which way they face ----
 
         Answer<Boolean> isTogether(int a, int b, Set<Integer> real) {
-            Words along = along(of(a), of(b), reals(claims, real));
+            return every(ways(of(a), of(b)).stream().map(w -> isTogether(w.of(of(a)), w.of(of(b)), real)).toList());
+        }
+
+        private Answer<Boolean> isTogether(Words a, Words b, Set<Integer> real) {
+            Words along = along(a, b, reals(claims, real));
             if (along == null) {
                 return Answer.of(EITHER);
             }
@@ -577,12 +720,22 @@ final class Above {
         private List<Claim> faced(Set<Integer> reals) {
             List<Claim> out = new ArrayList<>();
             for (Ledger.Side s : ledger.sides()) {
-                Words along = of(s.left()) == null || of(s.right()) == null ? null : along(of(s.left()), of(s.right()), reals);
-                if (along != null) {
+                List<Way> ways = of(s.left()) == null || of(s.right()) == null ? List.of() : ways(of(s.left()), of(s.right()));
+                if (!s.is() && ways.size() > 1) {
+                    // Then one part is so, and it is not known which.
+                    continue;
+                }
+                for (Way way : ways) {
+                    Words left = way.of(of(s.left()));
+                    Words right = way.of(of(s.right()));
+                    Words along = along(left, right, reals);
+                    if (along == null) {
+                        continue;
+                    }
                     out.add(s.is() ? new Claim(Words.ZERO, along, true) : new Claim(along, Words.ZERO, false));
                     // Each has a size, and with it signs can be followed from one line to the next.
-                    for (int id : new int[] {s.left(), s.right()}) {
-                        Words size = along(of(id), of(id), reals);
+                    for (Words w : List.of(left, right)) {
+                        Words size = along(w, w, reals);
                         if (size != null && !size.isNumber()) {
                             out.add(new Claim(Words.ZERO, size, s.is()));
                         }

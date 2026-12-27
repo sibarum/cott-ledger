@@ -266,6 +266,10 @@ public final class Calculator {
                 }
                 String a = item.texts().get(k - 1);
                 String b = item.texts().get(k);
+                String none = sign.isUp() || sign.isDown() ? before.above.noOrder(item.sides().get(k - 1), item.sides().get(k), a, b) : null;
+                if (none != null) {
+                    return a + " and " + b + " have no order, since " + none;
+                }
                 return switch (sign) {
                     case SAME -> a + " is not " + b;
                     case DIFFERS -> a + " and " + b + " are the same";
@@ -318,11 +322,11 @@ public final class Calculator {
         boolean depends = false;
         boolean unordered = false;
         Set<String> when = new LinkedHashSet<>();
-        record Pair(int a, int b, Typed.Sign sign) {}
+        record Pair(int a, int b, Typed.Sign sign, String first, String second) {}
         List<Pair> pairs = new ArrayList<>();
         for (Typed.Item item : typed.items()) {
             for (int k = 1; k < item.sides().size(); k++) {
-                pairs.add(new Pair(item.sides().get(k - 1), item.sides().get(k), item.signs().get(k - 1)));
+                pairs.add(new Pair(item.sides().get(k - 1), item.sides().get(k), item.signs().get(k - 1), item.texts().get(k - 1), item.texts().get(k)));
             }
         }
         for (Pair pair : pairs) {
@@ -342,6 +346,10 @@ public final class Calculator {
                 Set<String> only = new LinkedHashSet<>(book.ordinary.when(a, b));
                 only.addAll(told.real());
                 if (!told.answer().possible().contains(true)) {
+                    String none = pair.sign().isFacing() || !only.isEmpty() ? null : book.above.noOrder(a, b, pair.first(), pair.second());
+                    if (none != null) {
+                        return "no order: " + none;
+                    }
                     return "no" + (only.isEmpty() ? "" : ", if " + String.join(" and ", only));
                 }
                 unordered |= !told.answer().isSettled();

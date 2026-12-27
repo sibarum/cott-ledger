@@ -109,18 +109,80 @@ class AboveTest {
     @Test
     void onlyRealNumbersHaveAnOrder() {
         says("", "i^2 = -1");
-        rejected("i is not above 0 (to ask, write i >? 0)", "i > 0");
-        says("no", "i <? 1");
-        says("no", "i <=? i");
+        rejected("i and 0 have no order, since i^2 is below 0", "i > 0");
+        says("no order: i^2 is below 0", "i <? 1");
+        says("no order: i^2 is below 0", "i <=? i");
+        says("no order: i^2 is below 0", "i <? 2i");
+        says("no order: i^2 is below 0", "x <? i");
+        // Between real numbers it is as before, however they are written.
+        says("no", "3 <? 2");
         says("yes", "i^2 <? 0");
         says("", "e^2 = 0");
         rejected("e is not above 0 (to ask, write e >? 0)", "e > 0");
         says("", ":clear");
         c.enter("$H()");
-        rejected("i is not above 0 (to ask, write i >? 0)", "i > 0");
+        rejected("i and 0 have no order, since i^2 is below 0", "i > 0");
+        says("yes", "(i j)^2 <? 0");
+        says("", ":clear");
+        says("", "w^3 = -1, w != -1");
+        says("no order: w is not a real number", "w <? 1");
+        says("no order: ((-1)^(1/2))^2 is below 0", "(-1)^(1/2) <? 1");
         says("", ":clear");
         c.enter("w = 1/0");
         rejected("w is not above 5 (to ask, write w >? 5)", "w > 5");
+    }
+
+    /** Two real numbers side by side, so one is above another if both parts are. */
+    @Test
+    void splitComplexNumbersAreComparedByParts() {
+        c.enter("$Split()");
+        says("no order: neither of 0 and h is above the other", "0 <? h");
+        says("no order: neither of 0 and h is above the other", "0 >=? h");
+        says("yes", "0 <? 2 + h");
+        says("yes", "2h <? 5");
+        says("no", "2h >? 5");
+        says("yes", "h <=? h");
+        says("no", "h <? h");
+        // One part is the same.
+        says("no", "0 <? 1 + h");
+        says("yes", "0 <=? 1 + h");
+        says("", "2h < 5");
+        rejected("h and 0 have no order, since neither of h and 0 is above the other", "h < 0");
+        says("", "x < h");
+        says("yes", "x <? 0");
+        says("", "i^2 = -1");
+        says("no order: i^2 is below 0", "0 <? i + h");
+        says("", ":clear");
+        c.enter("e^2 = e, e != 0, e != 1");
+        says("yes", "0 <=? e <=? 1");
+    }
+
+    @Test
+    void splitComplexNumbersAgainstTheirParts() {
+        Random random = new Random(5);
+        for (int k = 0; k < 40; k++) {
+            int[] n = random.ints(4, -4, 5).toArray();
+            c = new Calculator();
+            c.enter("$Split()");
+            int one = n[2] + n[3] - n[0] - n[1];
+            int other = n[2] - n[3] - n[0] + n[1];
+            String said = c.enter("(" + n[0] + ") + (" + n[1] + ") h <? (" + n[2] + ") + (" + n[3] + ") h");
+            assertEquals(one > 0 && other > 0 ? "yes" : one * other < 0 ? "no order" : "no", said.split(":")[0], java.util.Arrays.toString(n));
+            boolean same = (n[0] + n[1]) * (n[2] + n[3]) > 0 && (n[0] - n[1]) * (n[2] - n[3]) > 0;
+            says(same ? "yes" : "no", "(" + n[0] + ") + (" + n[1] + ") h &? (" + n[2] + ") + (" + n[3] + ") h");
+        }
+    }
+
+    /** What is beside the real part is too small to be above or below anything. */
+    @Test
+    void dualNumbersAreComparedByTheirRealPart() {
+        c.enter("$Dual()");
+        says("no order: neither of 0 and eps is above the other", "0 <? eps");
+        says("no order: neither of 1 + eps and 1 is above the other", "1 + eps <=? 1");
+        says("yes", "0 <? 1 + eps");
+        says("yes", "eps <=? eps");
+        says("", "eps < 1");
+        rejected("eps and 0 have no order, since neither of eps and 0 is above the other", "eps > 0");
     }
 
     @Test

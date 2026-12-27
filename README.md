@@ -387,7 +387,20 @@ Those are sine and cosine. The first answer is the integral of `x cos x`. The se
 yes
 ```
 
-What is above or below something is a real number, so after `i^2 = -1` you cannot say `i > 0`.
+The numbers around `i` have no order, and you are told so if you ask. With `h`, where `h^2 = 1`, some do. Whatever is made of `h` is two real numbers side by
+side, what it is for `h = 1` and for `h = -1`, and it is above another if both are:
+
+```
+> i^2 = -1
+> i <? 2i
+no order: i^2 is below 0
+> $Split()
+no ordinary value fits h, so the order of * may matter there
+> 2h <? 5
+yes
+> 0 <? h
+no order: neither of 0 and h is above the other
+```
 
 What two complex numbers can have in common is the way they face. `a & b` says that `a` and `b` are less than a quarter turn apart. For real numbers
 that is having the same sign, and `a < b` is `b - a & 1`. `!&` says that they are not, and both ask with a `?` after them:
