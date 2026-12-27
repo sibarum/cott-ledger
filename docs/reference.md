@@ -204,6 +204,8 @@ no ordinary value fits w, so the laws are not used there
 * A line with `=` says that things are the same. It never puts a new value in place of an old one, so `x = 5` and then `x = 6` do not fit,
   and the second is not taken. Whenever that happens the answer starts with `Rejected! Reason:`, and nothing on that line was said.
   The reason is the first thing on the line that is not so by what was said before, if there is one, as in `pi is not 3`. A line without `=` asks what something comes to.
+  If a line leaves only `0` for a name, and that was not typed as such, you are told so, as everything made from it is then `0` too: after `e^2 = 0`,
+  `e` is `0`. If that is not what you mean, `e != 0` says so. It is rejected if the name has to be `0` anyway.
 * `=?` asks whether two things are the same, as `i h =? h i`. With commas it is asked whether all of it is so. One line cannot both ask and say.
 * A name whose order may matter is given in terms of the names written before it, if the lines settle that: after `$H()`, `k` is `i j`, and `i` is just
   `i`. This is looked for only when the name alone is asked for, or compared with `=?`, and it stops after so much work. Then the name is all it says.

@@ -191,18 +191,41 @@ public final class Calculator {
             });
             return out;
         }
+
+        /** Whether an entry is ordinary and can only be 0. */
+        boolean isZero(int id) {
+            if (!ordinary.isOrdinary(id)) {
+                return false;
+            }
+            Ordinary.Found found = ordinary.read(id);
+            return found.values().equals(List.of("0")) && found.when().isEmpty();
+        }
+
+        /** The names that are ordinary and can only be 0. */
+        Set<String> zeros() {
+            Set<String> out = new LinkedHashSet<>();
+            names.forEach((name, id) -> {
+                if (!name.startsWith("$") && isZero(id)) {
+                    out.add(name);
+                }
+            });
+            return out;
+        }
     }
 
     private Book book() {
         Book book = new Book();
-        said.forEach(s -> {
-            if (rules.contains(s)) {
-                book.always(s);
-            } else {
-                book.say(book.read(s).items());
-            }
-        });
+        said.forEach(s -> say(book, s));
         return book;
+    }
+
+    /** Says a line again that was said before. */
+    private void say(Book book, String line) {
+        if (rules.contains(line)) {
+            book.always(line);
+        } else {
+            book.say(book.read(line).items());
+        }
     }
 
     /** What to print for a line, which may be nothing. */
@@ -338,7 +361,36 @@ public final class Calculator {
         if (!isNew.isEmpty()) {
             out.add("no ordinary value fits " + String.join(", ", isNew) + ", so the laws are not used there");
         }
+        String none = onlyZero(book, line);
+        if (none != null) {
+            out.add(none);
+        }
         return String.join("\n", out);
+    }
+
+    /** Which names the line just said makes 0 without saying so, or {@code null} if there are none. */
+    private String onlyZero(Book book, String line) {
+        Set<String> zeros = book.zeros();
+        if (zeros.isEmpty()) {
+            return null;
+        }
+        Book before = new Book();
+        said.subList(0, said.size() - 1).forEach(s -> say(before, s));
+        zeros.removeAll(before.zeros());
+        // What is said to be the same as numbers that come to 0, as in x = 5 - 5, is no news.
+        for (Typed.Item item : before.read(line).items()) {
+            for (int k = 0; k < item.sides().size() && item.signs().stream().allMatch(s -> s == Typed.Sign.SAME); k++) {
+                if (item.texts().get(k).chars().noneMatch(Character::isLetter) && before.isZero(item.sides().get(k))) {
+                    item.sides().forEach(id -> zeros.remove(before.name(id)));
+                }
+            }
+        }
+        if (zeros.isEmpty()) {
+            return null;
+        }
+        // Whether it can be said that one is not 0 is not looked into here, as that can take very long to work out.
+        return "no ordinary value but 0 fits " + String.join(", ", zeros) + ", so " + (zeros.size() == 1 ? "it is 0" : "they are 0")
+                + "; if not meant, try " + zeros.iterator().next() + " != 0";
     }
 
     /** What is wrong with a line that does not fit: the first thing in it that is not so by what was said before, if there is one. */

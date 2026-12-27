@@ -117,7 +117,7 @@ class AboveTest {
         // Between real numbers it is as before, however they are written.
         says("no", "3 <? 2");
         says("yes", "i^2 <? 0");
-        says("", "e^2 = 0");
+        says("no ordinary value but 0 fits e, so it is 0; if not meant, try e != 0", "e^2 = 0");
         rejected("e is not above 0 (to ask, write e >? 0)", "e > 0");
         says("", ":clear");
         c.enter("$H()");

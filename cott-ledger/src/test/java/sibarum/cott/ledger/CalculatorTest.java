@@ -219,7 +219,7 @@ class CalculatorTest {
         says("", "x y = 6");
         says("", "y x = z");
         says("6", "z");
-        says("", "i j = k, j i = -k");
+        says("no ordinary value but 0 fits k, so it is 0; if not meant, try k != 0", "i j = k, j i = -k");
         says("0", "k");
     }
 
@@ -517,7 +517,7 @@ class CalculatorTest {
         says("", "n = (x e + x)/(1 + e)");
         says("x", "n");
         says("0", "e^2");
-        says("no ordinary value fits f, so the laws are not used there", "x = 0");
+        says("no ordinary value fits f, so the laws are not used there\nno ordinary value but 0 fits n, so it is 0; if not meant, try n != 0", "x = 0");
         says("1/(0 + e) (not an ordinary value)", "1/(x + e)");
         says("", ":clear");
         says("no ordinary value fits i, j, k" + ORDER, "$H()");

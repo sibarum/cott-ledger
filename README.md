@@ -134,6 +134,7 @@ Can something that isn't zero have a square that is? Not among ordinary numbers,
 
 ```
 > e^2 = 0
+no ordinary value but 0 fits e, so it is 0; if not meant, try e != 0
 > e
 0
 ```
@@ -361,6 +362,7 @@ Now describe two functions, `s` and `c`. The slope of `s` is `c`, the slope of `
 > $Calculus()
 no ordinary value fits x, D, J, v, so the order of * may matter there
 > D s - s D = c, D c - c D = -s
+no ordinary value but 0 fits s, c, so they are 0; if not meant, try s != 0
 > s c = c s, x s = s x, x c = c x
 > J D s = s, J D c = c - 1 + J D
 no ordinary value fits s, c, so the order of * may matter there
