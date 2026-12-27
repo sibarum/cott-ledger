@@ -50,6 +50,8 @@ public final class Calculator {
                                asks whether it is so for every a and b; names have
                                a type, and conditions come after with, as in
                                for whole n with n >= 0: 2^n is? whole
+            for any a, b: a b = b a
+                               says it, as a rule that is used after :nolaws
             f(x, y): x^2 + y   makes a function, and f(3, 4) is then 13
             h(g): g(3)         takes a function, as in h(f)
             F is made from x, r
@@ -84,6 +86,8 @@ public final class Calculator {
             "$Pi(p = pi): $Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v");
 
     private final List<String> said = new ArrayList<>();
+    /** Those of the lines said that are rules, and maybe some that were taken back. */
+    private final Set<String> rules = new HashSet<>();
     private boolean laws = true;
 
     /** A ledger with everything that was said, and what each name is in it. */
@@ -102,6 +106,7 @@ public final class Calculator {
         final Set<Integer> signs = new HashSet<>();
         final Turns turns = new Turns(ledger);
         final Members members = new Members(ledger, ordinary, above, within, noLaws);
+        final Always always = new Always(ledger, noLaws, members, new Turns(ledger), scopes, this::read);
         final Readings readings = new Readings(ledger, this::name, signs);
 
         String name(int id) {
@@ -124,8 +129,24 @@ public final class Calculator {
         }
 
         /** With these values for names in the head of a {@code for}. */
-        Typed.Line read(String text, Map<String, String> values) {
+        Typed.Line read(String text, Map<String, Integer> values) {
             return Typed.read(text, ledger, names, macros, scopes, signs, turns, values);
+        }
+
+        /** Adds a rule. Says whether it can ever be used. */
+        boolean always(String text) {
+            // It is read aside, so that nothing is said of the names in its head.
+            Ledger aside = new Ledger();
+            Map<String, Integer> there = new LinkedHashMap<>();
+            names.keySet().forEach(n -> there.put(n, aside.unknown()));
+            Typed.Line line = Typed.read(text, aside, there, macros, scopes, new HashSet<>(), new Turns(aside));
+            Map<Integer, Integer> outside = new LinkedHashMap<>();
+            there.forEach((n, id) -> {
+                if (!n.startsWith("$")) {
+                    outside.put(id, names.computeIfAbsent(n, _ -> ledger.unknown()));
+                }
+            });
+            return always.add(text, aside, line, outside);
         }
 
         void say(int it, String text, Typed.Member member) {
@@ -174,7 +195,13 @@ public final class Calculator {
 
     private Book book() {
         Book book = new Book();
-        said.forEach(s -> book.say(book.read(s).items()));
+        said.forEach(s -> {
+            if (rules.contains(s)) {
+                book.always(s);
+            } else {
+                book.say(book.read(s).items());
+            }
+        });
         return book;
     }
 
@@ -197,9 +224,15 @@ public final class Calculator {
                 return "";
             }
             if (typed.head() != null) {
-                return typed.items().getFirst().asks() ? askEvery(typed, line) : "cannot say that yet: so far a for can only ask, as with =?";
+                return typed.items().getFirst().asks() ? askEvery(typed, line) : sayAlways(typed, line);
             }
             long alone = typed.items().stream().filter(Typed.Item::isAlone).count();
+            if (alone == typed.items().size() || typed.items().getFirst().asks()) {
+                String why = laws ? null : used(book, () -> asked(line));
+                if (why != null) {
+                    return "nothing fits: " + why;
+                }
+            }
             if (alone == typed.items().size()) {
                 return String.join("\n", typed.items().stream().map(i -> read(book, i)).toList());
             }
@@ -210,7 +243,7 @@ public final class Calculator {
             if (asks > 0 && asks < typed.items().size()) {
                 return "cannot read that: some of it asks and some of it says";
             }
-            return asks > 0 ? ask(book, typed.items(), () -> asked(line)) : say(book, typed, line, newBefore, orderedBefore);
+            return asks > 0 ? further(book, ask(book, typed.items(), () -> asked(line)), typed.items()) : say(book, typed, line, newBefore, orderedBefore);
         } catch (Typed.Unreadable e) {
             return "cannot read that: " + e.getMessage();
         }
@@ -258,6 +291,9 @@ public final class Calculator {
         List<String> out = new ArrayList<>();
         for (String line : said) {
             out.add(line);
+            if (rules.contains(line)) {
+                continue;
+            }
             book.read(line).items().stream().filter(Typed.Item::byMacro).forEach(i -> out.add("  " + i.text()));
         }
         return String.join("\n", out);
@@ -269,6 +305,13 @@ public final class Calculator {
         String clash = laws ? book.ordinary.clash() : book.noLaws.clash();
         if (clash == null && laws) {
             clash = book.above.clash();
+        }
+        if (clash == null && !laws) {
+            clash = used(book, () -> {
+                Book again = book();
+                again.say(again.read(line).items());
+                return again;
+            });
         }
         if (clash == null) {
             clash = book.members.clash((x, m, without) -> isMember(book, x, m, without, () -> {
@@ -512,12 +555,124 @@ public final class Calculator {
 
     // ---- for ----
 
-    /** What is tried for a name in the head of a {@code for}, to see whether something fails. Those of a type are those up to its number. */
-    private static final List<String> TRIED = List.of("1", "2", "0", "-1", "3", "-2", "1/2", "-1/2", "1/3", "2^(1/2)", "(-1)^(1/2)");
+    /** What is tried for a name in the head of a {@code for}, to see whether something fails. */
+    private static final List<String> WHOLES = List.of("1", "2", "0", "-1", "3", "-2", "4", "5", "-3", "6", "7", "-4", "8", "10", "-5", "12", "-10", "16", "30", "100");
+    private static final List<String> FRACTIONS = List.of("1", "2", "0", "-1", "3", "-2", "1/2", "-1/2", "1/3", "4", "5", "-3", "2/3", "3/2", "-3/2", "1/4", "10", "-1/3",
+            "5/2", "100");
+    private static final List<String> OTHERS = List.of("1", "2", "0", "-1", "3", "-2", "1/2", "-1/2", "1/3", "2^(1/2)", "(-1)^(1/2)", "4", "5", "-3", "2/3", "3/2", "-3/2",
+            "10", "(-1)^(1/3)", "100");
     private static final int MAX_TRIED = 120;
 
-    private static int tried(Members.Type type) {
-        return type == Members.Type.WHOLE ? 6 : type == Members.Type.FRACTION ? 9 : TRIED.size();
+    /**
+     * What is tried for one name: the fractions that fit it, if only so many numbers do, then those above that do not go against what comes after {@code with}, and
+     * then some near the numbers it is compared with, there or in what is asked.
+     */
+    private List<String> tried(Typed.Variable v, String line) {
+        Book book = every(line);
+        Typed.Line typed = book().read(line);
+        Set<Rational> near = new java.util.TreeSet<>();
+        List<Typed.Item> compared = new ArrayList<>(typed.head().with());
+        compared.addAll(typed.items());
+        for (Typed.Item item : compared) {
+            if (item.sides().contains(v.entry())) {
+                item.sides().forEach(s -> book.turns.fraction(s).ifPresent(near::add));
+            }
+        }
+        Set<String> out = new LinkedHashSet<>();
+        if (laws) {
+            book.ordinary.fractions(v.entry()).forEach(r -> out.add(r.toString()));
+        }
+        out.addAll(v.type() == Members.Type.WHOLE ? WHOLES : v.type() == Members.Type.FRACTION ? FRACTIONS : OTHERS);
+        Rational last = null;
+        for (Rational r : near) {
+            Rational down = new Rational(r.num().subtract(r.num().mod(r.den())).divide(r.den()), BigInteger.ONE);
+            for (int k : new int[] {0, 1, 2, -1, -2}) {
+                out.add(down.plus(Rational.of(k)).toString());
+            }
+            out.add(r.toString());
+            if (last != null) {
+                out.add(r.plus(last).times(Rational.of(1, 2)).toString());
+            }
+            last = r;
+        }
+        return out.stream().filter(t -> v.type() != Members.Type.WHOLE || !t.contains("/"))
+                .filter(t -> t.contains("^") || typed.head().with().stream().allMatch(i -> mayBe(book, i, v.entry(), fraction(t)))).toList();
+    }
+
+    /** Whether a number for this name does not go against a condition that compares it with a number. */
+    private static boolean mayBe(Book book, Typed.Item item, int name, Rational is) {
+        for (int k = 1; k < item.sides().size(); k++) {
+            int a = item.sides().get(k - 1);
+            int b = item.sides().get(k);
+            Optional<Rational> x = a == name ? Optional.of(is) : book.turns.fraction(a);
+            Optional<Rational> y = b == name ? Optional.of(is) : book.turns.fraction(b);
+            if (a != name && b != name || x.isEmpty() || y.isEmpty()) {
+                continue;
+            }
+            int order = x.get().minus(y.get()).signum();
+            boolean fits = switch (item.signs().get(k - 1)) {
+                case SAME -> order == 0;
+                case DIFFERS -> order != 0;
+                case BELOW -> order < 0;
+                case AT_MOST -> order <= 0;
+                case ABOVE -> order > 0;
+                case AT_LEAST -> order >= 0;
+                case TOGETHER -> x.get().signum() * y.get().signum() > 0;
+                case NOT_TOGETHER -> x.get().signum() * y.get().signum() <= 0;
+            };
+            if (!fits) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Uses the rules. If something does not fit then, they are used again one by one to say what, which takes longer. */
+    private static String used(Book book, Supplier<Book> again) {
+        String all = book.always.use(false, Always.MAX_USES);
+        if (all == null) {
+            return null;
+        }
+        String one = again.get().always.use(true, Always.MAX_USES);
+        return one == null ? all : one;
+    }
+
+    /** The rules may have been used too often to say that something does not follow. */
+    private String further(Book book, String told, List<Typed.Item> items) {
+        // Two whole numbers stay different.
+        boolean isSure = told.startsWith("same") || told.startsWith("yes") || told.equals("different")
+                && items.stream().anyMatch(i -> i.sides().stream().map(book.noLaws::wholeOf).filter(java.util.Objects::nonNull).distinct().count() > 1);
+        return laws || !book.always.hasMore() || isSure ? told
+                : "not settled: the rules were used " + Always.MAX_USES + " times, and could be used on more";
+    }
+
+    private String sayAlways(Typed.Line typed, String line) {
+        if (laws) {
+            return "cannot say that with the laws yet: rules are only used after :nolaws";
+        }
+        if (typed.items().stream().anyMatch(i -> i.member() != null || i.signs().stream().anyMatch(s -> s != Typed.Sign.SAME))) {
+            return "cannot say that yet: after the : a rule can only have =";
+        }
+        String fails = fails(typed.head(), line);
+        if (fails != null) {
+            return REJECTED + "it does not hold for " + fails;
+        }
+        String forgotten = notInHead(typed, line);
+        Book book = book();
+        if (!book.always(line)) {
+            return "cannot use that: one side has to have every name in it that comes before the :, and be more than a name";
+        }
+        String clash = used(book, () -> {
+            Book again = book();
+            again.always(line);
+            return again;
+        });
+        if (clash != null) {
+            return REJECTED + clash;
+        }
+        rules.add(line);
+        said.add(line);
+        return forgotten.strip();
     }
 
     /** A book in which the names in the head of a {@code for} are unknowns of their type, and what comes after {@code with} was said. */
@@ -542,6 +697,9 @@ public final class Calculator {
         if (clash == null && laws) {
             clash = book.above.clash();
         }
+        if (clash == null && !laws) {
+            clash = book.always.use(false, Always.MAX_USES);
+        }
         if (clash == null) {
             clash = book.members.clash((x, m, without) -> isMember(book, x, m, without, () -> every(line)));
         }
@@ -562,7 +720,8 @@ public final class Calculator {
             if (!always) {
                 return (told.equals("nothing fits") || told.startsWith("no order") || laws && (told.equals("no") || told.equals("different")) ? told.replace("different", "no")
                         : !laws && told.contains("needs the laws") ? told
-                        : laws ? "not settled: it was not shown, and nothing was found for which it fails" : "not settled: it does not follow from the lines") + notInHead(typed, line);
+                        : laws ? "not settled: it was not shown, and nothing was found for which it fails"
+                        : further(book, "not settled: it does not follow from the lines", List.of())) + notInHead(typed, line);
             }
             out = "yes";
         }
@@ -637,11 +796,12 @@ public final class Calculator {
 
     /** Values of these types for which all that comes after {@code with} is certainly so and what is asked is certainly not, or {@code null} if none was found. */
     private String fails(Typed.Head head, String line) {
-        int n = head.variables().size();
-        int most = head.variables().stream().mapToInt(v -> tried(v.type()) - 1).sum();
+        // Read again, since the entries are those of a book of its own.
+        List<List<String>> tried = book().read(line).head().variables().stream().map(v -> tried(v, line)).toList();
+        int most = tried.stream().mapToInt(t -> t.size() - 1).sum();
         int[] left = {MAX_TRIED};
         for (int sum = 0; sum <= most && left[0] > 0; sum++) {
-            String out = fails(head, line, new int[n], 0, sum, left);
+            String out = fails(head, line, tried, new int[tried.size()], 0, sum, left);
             if (out != null) {
                 return out;
             }
@@ -650,13 +810,13 @@ public final class Calculator {
     }
 
     /** With those first that are early in the list for every name. */
-    private String fails(Typed.Head head, String line, int[] at, int k, int sum, int[] left) {
+    private String fails(Typed.Head head, String line, List<List<String>> tried, int[] at, int k, int sum, int[] left) {
         if (k == at.length) {
-            return sum > 0 || left[0]-- <= 0 ? null : failsFor(head, line, at);
+            return sum > 0 || left[0]-- <= 0 ? null : failsFor(head, line, tried, at);
         }
-        for (int i = Math.min(sum, tried(head.variables().get(k).type()) - 1); i >= 0; i--) {
+        for (int i = Math.min(sum, tried.get(k).size() - 1); i >= 0; i--) {
             at[k] = i;
-            String out = fails(head, line, at, k + 1, sum - i, left);
+            String out = fails(head, line, tried, at, k + 1, sum - i, left);
             if (out != null) {
                 return out;
             }
@@ -664,35 +824,54 @@ public final class Calculator {
         return null;
     }
 
-    private String failsFor(Typed.Head head, String line, int[] at) {
-        Map<String, String> values = new LinkedHashMap<>();
-        for (int k = 0; k < at.length; k++) {
-            values.put(head.variables().get(k).name(), TRIED.get(at[k]));
-        }
-        Supplier<Book> again = () -> {
+    private String failsFor(Typed.Head head, String line, List<List<String>> tried, int[] at) {
+        Supplier<Map.Entry<Book, Typed.Line>> with = () -> {
             Book book = book();
-            book.read(line, values);
-            return book;
+            Map<String, Integer> values = new LinkedHashMap<>();
+            for (int k = 0; k < at.length; k++) {
+                values.put(head.variables().get(k).name(), book.read(tried.get(k).get(at[k])).items().getFirst().sides().getFirst());
+            }
+            return Map.entry(book, book.read(line, values));
         };
-        Book book = book();
-        Typed.Line typed;
+        Map.Entry<Book, Typed.Line> made;
         try {
-            typed = book.read(line, values);
+            made = with.get();
         } catch (Typed.Unreadable e) {
             // As in x % 0.
             return null;
         }
-        if (book.ordinary.clash() != null) {
+        Book book = made.getKey();
+        Typed.Line typed = made.getValue();
+        Supplier<Book> again = () -> with.get().getKey();
+        if (laws && book.ordinary.clash() != null) {
             return null;
         }
-        if (!typed.head().with().isEmpty() && !List.of("yes", "same").contains(ask(book, typed.head().with(), again))) {
+        List<Typed.Item> conditions = typed.head().with();
+        if (!conditions.isEmpty() && !(laws ? List.of("yes", "same").contains(ask(book, conditions, again)) : conditions.stream().allMatch(book.always::isCertain))) {
             return null;
         }
-        // Without laws, what is not said to be the same is only not known to be, but for whole numbers.
-        boolean fails = laws ? List.of("no", "different").contains(ask(book, typed.items(), again))
-                : typed.items().stream().filter(i -> i.signs().size() == 1 && i.signs().getFirst() == Typed.Sign.SAME && i.sides().stream().allMatch(book.noLaws::isWhole))
-                        .anyMatch(i -> ask(book, List.of(i), again).equals("different"));
-        return !fails ? null : String.join(", ", values.entrySet().stream().map(e -> e.getKey() + " = " + e.getValue()).toList());
+        if (!laws && book.always.use(false, Always.MAX_TRIED) != null) {
+            return null;
+        }
+        boolean fails;
+        if (laws) {
+            fails = List.of("no", "different").contains(ask(book, typed.items(), again));
+        } else {
+            // What is not said to be the same is only not known to be, unless two whole numbers would be one if it were.
+            for (Typed.Item item : typed.items()) {
+                for (int k = 1; k < item.sides().size(); k++) {
+                    if (item.signs().get(k - 1) == Typed.Sign.SAME) {
+                        book.ledger.equate(item.sides().get(k - 1), item.sides().get(k));
+                    }
+                }
+            }
+            fails = book.noLaws.clash() != null;
+        }
+        List<String> out = new ArrayList<>();
+        for (int k = 0; k < at.length; k++) {
+            out.add(head.variables().get(k).name() + " = " + tried.get(k).get(at[k]));
+        }
+        return fails ? String.join(", ", out) : null;
     }
 
     /** Names that were never used before and are not in the head, which may have been forgotten there. */

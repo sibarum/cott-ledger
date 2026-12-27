@@ -56,6 +56,8 @@ public final class NoLaws {
     private final Set<Integer> anything = new HashSet<>();
     private final Set<Integer> several = new HashSet<>();
     private String collapsed;
+    /** How many of the lines were said, and do not come from rules. */
+    private int said = Integer.MAX_VALUE;
 
     public NoLaws(Ledger ledger) {
         this(ledger, id -> "#" + id);
@@ -84,6 +86,42 @@ public final class NoLaws {
             why = open(y);
         }
         return why == null ? Answer.of(Set.of(false)) : Answer.unsettled(EITHER, why);
+    }
+
+    /** The lines from here on only come from rules, which say nothing of an unknown that is not so of everything. */
+    void onlyRulesFromNow() {
+        said = Math.min(said, ledger.equations().size());
+    }
+
+    /** A number for the value of an entry, the same for all that are the same until a line is added. */
+    int valueOf(int x) {
+        build();
+        return find(entries.get(x));
+    }
+
+    /** The whole number that it is, or {@code null}. */
+    BigInteger wholeOf(int x) {
+        return wholes.get(valueOf(x));
+    }
+
+    /** An entry as it can be typed. */
+    String written(int id) {
+        String name = names.apply(id);
+        if (!name.startsWith("#")) {
+            return name;
+        }
+        return switch (ledger.entry(id)) {
+            case Entry.Whole w -> w.value().toString();
+            case Entry.Closed c -> part(c.left()) + (c.op() == Op.ADD ? " + " : " ") + part(c.right());
+            case Entry.Completed c -> part(c.total()) + (c.op() == Op.ADD ? " - " : "/") + part(c.side());
+            case Entry.Acted a -> part(a.value()) + (a.join() == Op.ADD ? " times " : "^") + part(a.number());
+            default -> name;
+        };
+    }
+
+    private String part(int id) {
+        String all = written(id);
+        return all.matches("[\\p{L}\\p{Nd}_']+") ? all : "(" + all + ")";
     }
 
     /** Whether the lines and the tables make it a whole number. */
@@ -122,10 +160,10 @@ public final class NoLaws {
             }
             int c = find(entries.get(id));
             if (anything.contains(c)) {
-                return names.apply(id) + " could be anything";
+                return written(id) + " could be anything";
             }
             if (several.contains(c)) {
-                return "more than one value completes " + names.apply(id);
+                return "more than one value completes " + written(id);
             }
             if (ledger.entry(id) instanceof Entry.Unknown && ledger.definition(id).isEmpty() && !wholes.containsKey(c)
                     && !equated(id)) {
@@ -143,7 +181,7 @@ public final class NoLaws {
     }
 
     private boolean equated(int id) {
-        return ledger.equations().stream().anyMatch(e -> e.left() == id || e.right() == id);
+        return ledger.equations().stream().limit(said).anyMatch(e -> e.left() == id || e.right() == id);
     }
 
     private String name(int c, Set<Integer> seen) {
@@ -153,7 +191,7 @@ public final class NoLaws {
         }
         for (int id = 0; id < entries.size(); id++) {
             if (find(entries.get(id)) == c && !(ledger.entry(id) instanceof Entry.Closed)) {
-                return names.apply(id);
+                return written(id);
             }
         }
         if (seen.add(c)) {

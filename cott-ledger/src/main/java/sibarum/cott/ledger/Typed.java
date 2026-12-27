@@ -163,7 +163,7 @@ final class Typed {
     private final int[] count;
     private int next;
     private int depth;
-    private Map<String, String> values = Map.of();
+    private Map<String, Integer> values = Map.of();
 
     private Typed(String text, List<Token> tokens, Ledger ledger, Map<String, Integer> names, Map<String, Integer> all, String owner, Map<String, Macro> macros,
             Map<String, Scopes.Scope> scopes, Map<String, Given> given, Set<Integer> signs, Turns turns, boolean byMacro, boolean isFunction, int[] count) {
@@ -192,9 +192,9 @@ final class Typed {
         return read(text, ledger, names, macros, scopes, signs, turns, Map.of());
     }
 
-    /** The same, but with these {@code values} for names in the head of a {@code for}, in place of unknowns. */
+    /** The same, but with these entries for names in the head of a {@code for}, in place of unknowns. */
     static Line read(String text, Ledger ledger, Map<String, Integer> names, Map<String, Macro> macros, Map<String, Scopes.Scope> scopes,
-            Set<Integer> signs, Turns turns, Map<String, String> values) {
+            Set<Integer> signs, Turns turns, Map<String, Integer> values) {
         Typed typed = new Typed(text, tokens(text), ledger, names, names, null, macros, scopes, Map.of(), signs, turns, false, false, new int[1]);
         typed.values = values;
         return typed.line();
@@ -325,9 +325,8 @@ final class Typed {
             if (its.containsKey(t.text())) {
                 throw new Unreadable(t.text() + " is there twice before the :");
             }
-            String value = values.get(t.text());
-            int entry = value == null ? ledger.unknown()
-                    : new Typed(value, tokens(value), ledger, names, all, owner, macros, scopes, Map.of(), signs, turns, byMacro, isFunction, count).sum();
+            Integer value = values.get(t.text());
+            int entry = value == null ? ledger.unknown() : value;
             variables.add(new Variable(t.text(), type, entry));
             its.put(t.text(), Given.value(entry, t.text()));
         } while (take(','));

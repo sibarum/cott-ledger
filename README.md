@@ -625,6 +625,22 @@ no, as with n = -1
 yes
 ```
 
+Without a `?` it is a rule. The calculator has laws of its own, so rules are for `:nolaws`, where nothing holds but what you say:
+
+```
+> :nolaws
+no laws: only the lines as written
+> for fraction a, b: (-1)^a (-1)^b = (-1)^(a + b)
+> 1/2 + 1/3 = 5/6
+> (-1)^(1/2) (-1)^(1/3) =? (-1)^(5/6)
+same
+> for any x: x * 0 = 0
+> w = 1/0
+Rejected! Reason: "for any x: x * 0 = 0" with x = w does not fit with the rest
+```
+
+So it is that rule which leaves no room for `1/0`.
+
 ## More than one direction
 
 A function of both `x` and `y` has a slope in each direction. So say `$Calculus()` twice, with other names the second time, and that the two

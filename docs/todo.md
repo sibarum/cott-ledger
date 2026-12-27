@@ -22,11 +22,10 @@ next type. Names of type `ordinary` in one `for` are ordinary together, since `i
    a whole `u`, `w` is a fraction.
 3. [x] **Read the head of a `for`**, with mixed types and conditions after `with`. A name that is not in the head is the one outside.
 4. [x] **Ask with `for`**, as in `for any a, b: a b =? b a`. The answer is `yes`, what has to be so for that, or `no` with an example.
-5. [ ] **Say rules with `for`**, at first only with `:nolaws`. There is a limit to how often rules are used, and past it the answer is "not settled".
-   A rejection names the values it fails for.
+5. [x] **Say rules with `for`**, with `:nolaws` only. A rule is tried on a few numbers when it is said, and used wherever something has the shape of a side.
 
-This is done when, with `:nolaws`, the rule for `(-1)^a (-1)^b` above is used for `1/2` and `1/3`, and `for fraction a, b: ((-1)^a)^b = (-1)^(a b)`
-is rejected once it meets `a = 2, b = 1/2`.
+With `:nolaws`, the rule for `(-1)^a (-1)^b` above is used for `1/2` and `1/3`, and `for fraction a, b: ((-1)^a)^b = (-1)^(a b)` is rejected for
+`a = 2, b = 1/2` once it was said that fractions commute and that `1^x = 1`.
 
 ## After that
 
@@ -35,6 +34,7 @@ is rejected once it meets `a = 2, b = 1/2`.
    assumption and not a type: `x is? ordinary` is "not settled, but assumed", and `x is? whole` is "not settled". A type in a `for` is
    met only by what is known. With `:nolaws` nothing is assumed.
 7. [ ] **Induction** for `for whole n`, so that a rule can be proved from smaller ones.
+8. [ ] **Rules that say more than `=`**, such as `for whole n: n (n + 1)/2 is whole`, and rules with the laws.
 
 ## On hold
 

@@ -108,12 +108,6 @@ class ForTest {
     }
 
     @Test
-    void onlyAskingSoFar() {
-        assertTrue(c.enter("for any a, b: a b = b a").startsWith("cannot say that yet"));
-        says("nothing yet", ":list");
-    }
-
-    @Test
     void theLawsAreForWhatIsOrdinary() {
         says("yes, if a and b are ordinary", "for any a, b: a b =? b a");
         says("yes", "for ordinary a, b: a b =? b a");
@@ -176,6 +170,16 @@ class ForTest {
         says("not settled: it does not follow from the lines", "for fraction a, b: (-1)^a (-1)^b =? (-1)^(a + b)");
         says("no, as with n = 1", "for whole n: n + n =? n");
         assertTrue(c.enter("for any a: a <? 1").contains("needs the laws"));
+    }
+
+    @Test
+    void examplesFitTheConditions() {
+        says("no, as with n = 101", "for whole n with n > 100: n =? 5");
+        says("no, as with n = 101", "for whole n with n > 100: n =? 200");
+        says("no, as with n = 4", "for whole n: (n - 1)(n - 2) n (n + 1)(n - 3)(n + 2) =? 0");
+        says("no, as with x = -3", "for any x with x^2 = 9: x =? 3");
+        says("no, as with x = 1/20", "for fraction x with 0 < x < 1/10: x =? 1");
+        says("no, as with a = 102, b = 101", "for whole a, b with a > 100, b > 100: a =? b");
     }
 
     /** Every yes has to hold, and every example has to fail, for polynomials worked out here. */

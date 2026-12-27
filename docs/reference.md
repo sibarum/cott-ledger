@@ -357,14 +357,24 @@ no ordinary value fits w, so the laws are not used there
   `x is y` cannot be read if `y` is no type, nor `x in y` if `y` is no scope, unless `is` or `in` was used as a name before.
 * `for any a, whole b with b > 0: a b =? b a` asks whether something is so for every `a` and `b` of these types for which what comes after `with` is so. A type holds for the
   names after it up to the next one. Those names have nothing to do with the same names outside. Any other name is the one outside, and if it was never used before you are told so.
-  `for` can only ask so far, not say.
 
   Each name is taken as an unknown of its type of which nothing else is known, so what is found holds for all. The answer is `yes`, or `yes` with what has to be so for that. The laws are only for what
   is ordinary, so with a name of type `any` that is one of those conditions, unless no law was needed or the conditions say that it is a real number. Names of type `ordinary` are
-  ordinary together. If it is not a plain `yes`, up to 120 choices of a few small numbers are tried, with `2^(1/2)` and `(-1)^(1/2)` for `ordinary` and `any`. If all conditions are certainly so for one
+  ordinary together. If it is not a plain `yes`, up to 120 choices of numbers are tried: about 20 small ones for each name, with `2^(1/2)` and
+  `(-1)^(1/2)` for `ordinary` and `any`, those that fit if only so many do, and some near the numbers that a name is compared with. If all conditions are certainly so for one
   and what is asked is certainly not, the answer is `no, as with` that one. If neither shows anything it is "not settled": there may still be something for which it fails.
 
-  Without the laws it is `yes` only if it follows from the lines. That it does not is no `no`, and only whole numbers are shown as examples against it.
+  Without the laws it is `yes` only if it follows from the lines. That it does not is no `no`. An example is given only if two whole numbers would be the same if it were so.
+* `for any a, b: a b = b a` without a `?` is a rule (`Always`). It can only be said and used with `:nolaws`, and after the `:` it can only have `=`. With the laws it is kept and does nothing.
+
+  A rule is used wherever something typed or said has the shape of one of its sides, for values known to be of its types and if its conditions are known to be so. So one side has to have every
+  name in it, and be more than a name. What it says is then one more line, and may give others something to be used on. After 300 uses in all it stops, and what was not found by then is "not settled".
+
+  When it is said it is tried on the same numbers as a question, together with up to 20 uses of the rules before it, and rejected if it fails for any. That it is taken does not make it true: with
+  others it can still lead to two whole numbers that are the same. If something typed gets there the answer is `nothing fits`, with the rule that was used last. The one to blame may be another.
+
+  The tables without the laws are for whole numbers only, so `1/2 + 1/2 = 1` and `2 * (1/2) = 1` have to be said or follow from rules. `((-1)^a)^b = (-1)^(a b)` is rejected for `a = 2, b = 1/2` only
+  after `for fraction a, b: a b = b a` and `for any x: 1^x = 1`.
 * `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are, unless
   there are names in them that are the macro's own.
 * `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.
