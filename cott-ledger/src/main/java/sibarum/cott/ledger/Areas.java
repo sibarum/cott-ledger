@@ -51,6 +51,7 @@ final class Areas {
     record Same(int letter, Rational times, int other) {}
 
     private final List<Same> same = new ArrayList<>();
+    private final Set<Integer> behind = new TreeSet<>();
 
     /** Letters and ordinary unknowns that are known to be a number. */
     private final Map<Integer, Interval> known = new TreeMap<>();
@@ -74,13 +75,15 @@ final class Areas {
         return new Interval(Interval.of(low, BITS).low(), Interval.of(high, BITS).high(), BITS);
     }
 
-    /** The letters that are so many areas and numbers added up or multiplied. */
-    Map<Integer, Interval> numbers() {
+    /** The letters that are so many areas and numbers added up or multiplied. {@code more} is zero too. */
+    Map<Integer, Interval> numbers(List<Words> more) {
+        List<Words> said = new ArrayList<>(rules.said());
+        said.addAll(more);
         Map<Integer, Interval> out = new TreeMap<>();
         Map<Under, Map.Entry<Integer, Rational>> first = new HashMap<>();
         for (boolean changed = !slopes.isEmpty(); changed;) {
             changed = false;
-            for (Words z : rules.said()) {
+            for (Words z : said) {
                 for (int letter : z.letters()) {
                     Words.Term it = new Words.Term(Map.of(), List.of(letter));
                     Rational c = z.terms().get(it);
@@ -93,6 +96,7 @@ final class Areas {
                         is = is.times(Interval.of(Rational.of(-1).over(c), BITS));
                         known.put(letter, is);
                         out.put(letter, is);
+                        behind.addAll(rest.letters());
                         changed = true;
                         Times exact = exact(rest.scale(Rational.of(-1).over(c)));
                         if (exact != null && exact.times().isZero()) {
@@ -107,6 +111,13 @@ final class Areas {
                 }
             }
         }
+        return out;
+    }
+
+    /** The letters that those of {@link #numbers} are made of, and those that make slopes and areas what they are. */
+    Set<Integer> behind() {
+        Set<Integer> out = new TreeSet<>(behind);
+        slopes.stream().filter(s -> behind.contains(s.j())).forEach(s -> out.addAll(List.of(s.x(), s.d(), s.j(), s.v())));
         return out;
     }
 

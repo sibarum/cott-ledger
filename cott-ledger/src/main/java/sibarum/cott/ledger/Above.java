@@ -377,6 +377,8 @@ final class Above {
         private boolean elsewhere;
         /** Unknowns that are known by how far a power of -1 turned. */
         private final Set<Integer> byTurns = new TreeSet<>();
+        /** Unknowns with a size since they are the only one without in a line. */
+        private final Set<Integer> byLine = new TreeSet<>();
         /** Whether something that no number fits was said to be above or below another. */
         boolean news;
 
@@ -419,6 +421,13 @@ final class Above {
             areas = new Areas(rules, sizes);
             powers.keySet().stream().filter(sizes::containsKey).forEach(id -> between(Words.of(Poly.variable(id)), sizes.get(id)));
             byTurns.forEach(id -> between(Words.of(Poly.variable(id)), sizes.get(id)));
+            // Only those that matter here, as each makes every search longer.
+            Set<Integer> about = new TreeSet<>();
+            claims.forEach(c -> about.addAll(c.high().minus(c.low()).unknowns()));
+            for (int id : asked) {
+                about.addAll(of(id) == null ? Set.of() : of(id).unknowns());
+            }
+            byLine.stream().filter(about::contains).forEach(id -> between(Words.of(Poly.variable(id)), sizes.get(id)));
             ledger.rests().stream().map(Ledger.Rest::rest).filter(sizes::containsKey).forEach(id -> between(Words.of(Poly.variable(id)), sizes.get(id)));
             found.forEach((id, is) -> {
                 if (of(id) != null) {
@@ -489,6 +498,7 @@ final class Above {
                         out.putIfAbsent(id, is);
                     }
                 });
+                byLines(out, said);
                 for (Ledger.Rest r : ledger.rests()) {
                     Areas sizes = new Areas(Rules.NONE, out);
                     Interval total = of(r.total()) == null ? null : sizes.value(of(r.total()));
@@ -513,6 +523,54 @@ final class Above {
             // Now that all are known, whether they agree.
             turned(out, said);
             return out;
+        }
+
+        /** Finds {@code x} where a line says {@code a x^n + b = 0} and {@code a} and {@code b} have a size, as in {@code pi x = 2}. If {@code n} is not 1 it has to be known on which side of zero {@code x} is. */
+        private void byLines(Map<Integer, Interval> out, List<Fact> said) {
+            for (Words z : rules.said()) {
+                if (!z.isOrdinary()) {
+                    continue;
+                }
+                Poly p = z.ordinary();
+                List<Integer> open = p.variables().stream().filter(id -> !out.containsKey(id)).toList();
+                // The names for one over something are worked out from that.
+                if (open.size() != 1 || open.getFirst() < 0 || p.variables().size() == 1) {
+                    continue;
+                }
+                int x = open.getFirst();
+                int n = p.degree(x);
+                Poly rest = p.part(x, 0);
+                if (!p.minus(rest).equals(p.part(x, n).times(Poly.variable(x).power(n)))) {
+                    continue;
+                }
+                Areas sizes = new Areas(Rules.NONE, out);
+                Interval by = sizes.value(Words.of(p.part(x, n)));
+                Interval b = sizes.value(Words.of(rest));
+                if (by == null || b == null || by.low().signum() * by.high().signum() <= 0) {
+                    continue;
+                }
+                Interval is = b.times(Areas.interval(Rational.of(-1).over(end(by.low(), by)), Rational.of(-1).over(end(by.high(), by))));
+                if (n > 1) {
+                    Words it = Words.of(Poly.variable(x));
+                    boolean above = isAbove(it, said) == 1;
+                    if (!above && isAbove(it.scale(Rational.of(-1)), said) != 1) {
+                        continue;
+                    }
+                    // No such power of a real number is on that side of zero.
+                    boolean opposite = !above && n % 2 == 1;
+                    if (opposite ? is.low().signum() > 0 : is.high().signum() < 0) {
+                        elsewhere = true;
+                        continue;
+                    }
+                    // Below zero it is the opposite of what is above zero, and so is an odd power of it.
+                    Interval size = Powers.power(opposite ? is.negate() : is, Interval.of(Rational.of(1, n), Areas.BITS));
+                    is = size == null || above ? size : size.negate();
+                }
+                if (is != null) {
+                    out.put(x, is);
+                    byLine.add(x);
+                }
+            }
         }
 
         /** What an exponent of -1 is, if it is known where that power is and only one so many turns on is left. */

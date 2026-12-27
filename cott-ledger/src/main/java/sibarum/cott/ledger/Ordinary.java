@@ -190,6 +190,8 @@ public final class Ordinary {
     private final Map<Integer, Interval> areas = new TreeMap<>();
     /** Which of them are exactly so many of another. */
     private final List<Areas.Same> sameAreas = new ArrayList<>();
+    /** What those are made of, such as {@code J} and {@code D}. No ordinary value fits it, whatever else is said of the areas. */
+    private final Set<Integer> behindAreas = new TreeSet<>();
 
 
     // ---- what the ledger came to ----
@@ -1173,6 +1175,7 @@ public final class Ordinary {
         places.clear();
         areas.clear();
         sameAreas.clear();
+        behindAreas.clear();
         work();
         if (clash == null && tooLarge == null && loose.size() >= MIN_FOR_AREA) {
             areas.putAll(found());
@@ -1285,6 +1288,8 @@ public final class Ordinary {
     private void work() {
         off.clear();
         loose.clear();
+        // Otherwise a line about an area, such as y pi = 2, could be blamed for what D and J do.
+        loose.addAll(behindAreas);
         made.clear();
         tooLarge = null;
         try {
@@ -1302,14 +1307,34 @@ public final class Ordinary {
     private Map<Integer, Interval> found() {
         try {
             Areas all = new Areas(rules, Map.of());
-            Map<Integer, Interval> out = all.numbers();
-            out.keySet().retainAll(loose);
+            Map<Integer, Interval> out = all.numbers(asSaid());
             out.keySet().removeIf(id -> !(ledger.entry(id) instanceof Entry.Unknown));
             all.same().stream().filter(s -> out.containsKey(s.letter()) && (s.other() < 0 || out.containsKey(s.other()))).forEach(sameAreas::add);
+            if (!out.isEmpty()) {
+                behindAreas.addAll(all.behind());
+                behindAreas.removeAll(out.keySet());
+                behindAreas.retainAll(loose);
+            }
             return out;
         } catch (Algebra.TooLarge e) {
             return Map.of();
         }
+    }
+
+    /** Unknowns as they were said to be something whose order matters. Other lines may have put it differently, as {@code b^2 = pi} does. Each is zero. */
+    private List<Words> asSaid() {
+        List<Words> out = new ArrayList<>();
+        for (int id = 0; id < ledger.size(); id++) {
+            if (!(ledger.entry(id) instanceof Entry.Unknown) || off.contains(id)) {
+                continue;
+            }
+            for (int other = 0; other < ledger.size(); other++) {
+                if (find(other) == find(id) && ownMixed[other] != null) {
+                    out.add(Words.letter(id).minus(ownMixed[other].words()));
+                }
+            }
+        }
+        return out;
     }
 
     /** Whether there is enough whose order matters for there to be an area. */

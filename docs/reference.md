@@ -243,6 +243,8 @@ no ordinary value fits w, so the laws are not used there
 
   An unknown that is so many areas is an ordinary number: it commutes with everything, has a decimal, can be compared, and cannot be said to be a number that it is not. After
   `r (1 + x) = 1, (1 + x) r = 1, r x = x r`, `u J r v` is the logarithm of `2`. Two areas with the same decimal are not taken to be the same. Without the laws nothing is measured.
+  An unknown in an equation with an area is ordinary too, and has a decimal if everything else in the equation has a size and it stands there in one power only: after
+  `$Pi()` and `y pi = 2`, `y` is about `0.636619772367...`. If that power is not `1` it also has to be known on which side of zero it is, as in `b^2 = pi, b > 0`.
 * A space multiplies, exactly as `*` does: `2 x y` is `2*x*y`, `xy` is one name, and `1/2 x` is `(1/2)*x`. So does nothing at all in `2x` and
   `2(y + 1)` or `(x + 1)(y + 1)`. But a name with a bracket right after it calls a function, whether there is one or not: `x (y + 1)` and `x*(y + 1)`
   multiply, and `x(y + 1)` never does.
