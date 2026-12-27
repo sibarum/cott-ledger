@@ -448,7 +448,8 @@ public final class Calculator {
                 return book.readings.show(x) + when;
             }
         }
-        if (found.values().size() == 1 && found.where() == null && found.values().getFirst().matches("-?\\d+/\\d+")) {
+        // What is not ordinary can be written like a fraction too, as 1/0, but is not one.
+        if (found.kind() != Ordinary.Kind.NEW && found.values().size() == 1 && found.where() == null && found.values().getFirst().matches("-?\\d+/\\d+")) {
             return Readings.number(fraction(found.values().getFirst())) + when;
         }
         String about = found.values().size() == 1 && (found.kind() == Ordinary.Kind.TERMS || found.kind() == Ordinary.Kind.ORDERED)

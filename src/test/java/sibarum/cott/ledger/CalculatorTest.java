@@ -88,6 +88,20 @@ class CalculatorTest {
     }
 
     @Test
+    void whatIsOverAZeroSaidByNames() {
+        says("", "x = 1");
+        says("1/0 (not an ordinary value)", "1/(x-1)");
+        says("5/0 (not an ordinary value)", "5/(x - 1)");
+        says("same", "1/(x - 1) =? 1/0");
+        says("1", "1/(x - 1) * 0");
+        says("no ordinary value fits y, so the laws are not used there", "y = 1/(x - 1)");
+        says("1/0 (not an ordinary value)", "y");
+        says("1/2  ~  0.5", "1/(x + 1)");
+        says("", "a = b");
+        says("1/0 (not an ordinary value)", "1/(a - b)");
+    }
+
+    @Test
     void linesThatDisagree() {
         says("", "x = 5");
         assertTrue(c.enter("x = 6").startsWith(Calculator.REJECTED));
