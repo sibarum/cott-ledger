@@ -86,6 +86,12 @@ public final class NoLaws {
         return why == null ? Answer.of(Set.of(false)) : Answer.unsettled(EITHER, why);
     }
 
+    /** Whether the lines and the tables make it a whole number. */
+    boolean isWhole(int x) {
+        build();
+        return collapsed == null && wholes.containsKey(find(entries.get(x)));
+    }
+
     private boolean is(int x, int y) {
         return find(entries.get(x)) == find(entries.get(y));
     }

@@ -43,7 +43,7 @@ final class Scopes {
 
     /** Without {@code laws}, only by how it is written and by what was said to be the same. */
     Told isIn(int x, Scope scope, boolean laws) {
-        boolean[] in = written(scope);
+        boolean[] in = written(scope.from(), false);
         if (in[x]) {
             return new Told(Answer.of(Set.of(true)), List.of());
         }
@@ -59,13 +59,14 @@ final class Scopes {
 
     // ---- as written ----
 
-    private boolean[] written(Scope scope) {
+    /** What is made from these as it is written. If {@code whole}, fractions are not among the numbers, but for those that are whole. */
+    boolean[] written(List<Integer> from, boolean whole) {
         boolean[] in = new boolean[ledger.size()];
-        scope.from().forEach(id -> in[id] = true);
+        from.forEach(id -> in[id] = true);
         for (boolean changed = true; changed;) {
             boolean[] before = in.clone();
             for (int id = 0; id < in.length; id++) {
-                in[id] |= isMade(id, in);
+                in[id] |= isMade(id, in, whole);
             }
             for (Ledger.Equation e : ledger.equations()) {
                 boolean either = in[e.left()] || in[e.right()];
@@ -77,12 +78,13 @@ final class Scopes {
         return in;
     }
 
-    private boolean isMade(int id, boolean[] in) {
+    private boolean isMade(int id, boolean[] in, boolean whole) {
         return switch (ledger.entry(id)) {
             case Entry.Whole _ -> true;
             case Entry.Closed c -> in[c.left()] && in[c.right()];
             case Entry.Completed c -> c.op() == Op.ADD ? in[c.total()] && in[c.side()]
-                    : whole(c.total()) != null && whole(c.side()) != null && whole(c.side()).signum() != 0;
+                    : whole(c.total()) != null && whole(c.side()) != null && whole(c.side()).signum() != 0
+                            && (!whole || whole(c.total()).mod(whole(c.side()).abs()).signum() == 0);
             case Entry.Acted a -> in[a.value()] && (a.join() == Op.ADD ? in[a.number()]
                     : whole(a.number()) != null && whole(a.number()).signum() >= 0);
             case Entry.Opened _ -> false;

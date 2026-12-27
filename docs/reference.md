@@ -328,16 +328,28 @@ no ordinary value fits w, so the laws are not used there
   multiplying those. What it is made from are expressions. Dividing by a number is fine, and dividing by anything else is not, so `1/x` is in it only if it
   is one of those things or can be made from them. Numbers are whole numbers and fractions, so `2^(1/2)` is not in it by itself.
 
-  `x^2 + 3r in F?` asks whether something is in it (`Scopes`). It is if it is written so, if it was said to be the same as something that is, or if it comes to such
-  a sum by the laws. The answer may have a condition, as `x/x in F?` is `yes, if x is not 0`. Products
+  `x^2 + 3r in? F` asks whether something is in it (`Scopes`). It is if it is written so, if it was said to be the same as something that is, or if it comes to such
+  a sum by the laws. The answer may have a condition, as `x/x in? F` is `yes, if x is not 0`. Products
   of up to six of the things are tried, or 200 products in all, and beyond that only whether every name in it is in the scope.
 
   It is `no` if nothing fits once it is taken to be in the scope. What is in it goes past whatever goes past all that the scope is made from. So after `$Calculus()`, `D` is
   not in what is made from `x`, since `D x` is not `x D`. And if all products come to sums of a few, as those of `i` do to `s + t i`, it has to be one of those sums, with
-  fractions for `s` and `t`. If neither shows anything it is "not settled", as for a `y` that nothing is said of. Without the laws it is never `no`.
+  fractions for `s` and `t`. If neither shows anything it is "not settled", as for a `y` that nothing is said of. Without the laws it is `no` only for what was said not to be in it.
+
+  `y in F` says that something is in it, and `y !in F` that it is not. `!in?` asks. What was said to be in it is one more thing that others in it can be made from.
 
   `F` is not a value, and a name that is already one cannot become a scope. `is`, `made`, `from` and `in` are names anywhere else. A scope says nothing
   about what is in it, and no law uses one yet. `:scopes` lists them.
+* `n is whole` says of what type something is, `n is? whole` asks, and `!is` and `!is?` do the same for the opposite (`Members`). The types are `whole`, `fraction`, `ordinary`
+  and `any`, and each is part of the next. The `?` always goes on what stands between two things, and at the end only if nothing does, as in `$C()?`.
+
+  `n is whole` says all that `n % 1 = 0` does. That something is a fraction or ordinary is kept, and used only to answer such questions and to reject lines that do not
+  fit with it, as `q^2 = 2` after `q is fraction`. Something is not `ordinary` if no ordinary value fits it, as for `i`, `j` and `k` after `$H()`.
+
+  A type is what is known. With laws an unknown is worked with as if it were ordinary, and `x is? ordinary` is then `not settled, but x is taken to be ordinary`. Without
+  them nothing is assumed. Numbers that fit are not looked at yet: after `x^2 = 9`, `x is? whole` is not settled.
+
+  `x is y` cannot be read if `y` is no type, nor `x in y` if `y` is no scope, unless `is` or `in` was used as a name before.
 * `:list` gives every line that was said, and under one with a macro what the macro says, with what it was called with in it. Those can be typed as they are, unless
   there are names in them that are the macro's own.
 * `:macros`, `:undo`, `:clear`, `:quit`, and `:nolaws`, which answers by `NoLaws` instead.

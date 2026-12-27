@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * A calculator on the command line. A line with {@code =} says that things are the same, and one without asks what something comes to.
@@ -50,7 +51,10 @@ public final class Calculator {
             F is made from x, r
                                makes a scope: numbers, x, r, and what they add,
                                subtract and multiply to
-            x^2 + 3r in F?     asks whether something is in it
+            y in F             says that something is in it, and in? asks
+            n is whole         says of what type something is: whole, fraction,
+                               ordinary or any; is? asks
+            n !is whole        says that it is not, and !is? asks; so do !in and !in?
 
             :list              what was said so far, and what each macro said
             :macros            every macro and what it says
@@ -91,6 +95,7 @@ public final class Calculator {
         /** Zeros that stand for a sign. */
         final Set<Integer> signs = new HashSet<>();
         final Turns turns = new Turns(ledger);
+        final Members members = new Members(ledger, ordinary, within, noLaws);
         final Readings readings = new Readings(ledger, this::name, signs);
 
         String name(int id) {
@@ -111,6 +116,13 @@ public final class Calculator {
 
         void say(Typed.Line line) {
             for (Typed.Item item : line.items()) {
+                if (item.member() != null) {
+                    int it = item.sides().getFirst();
+                    members.say(it, item.text(), item.member());
+                    if (item.member().type() == Members.Type.WHOLE && item.member().is()) {
+                        ledger.equate(turns.rest(it, ledger.whole(1)), ledger.whole(0));
+                    }
+                }
                 for (int k = 1; k < item.sides().size(); k++) {
                     int a = item.sides().get(k - 1);
                     int b = item.sides().get(k);
@@ -163,7 +175,7 @@ public final class Calculator {
                 said.add(line);
                 return "";
             }
-            long alone = typed.items().stream().filter(i -> i.sides().size() == 1 && !i.asks()).count();
+            long alone = typed.items().stream().filter(Typed.Item::isAlone).count();
             if (alone == typed.items().size()) {
                 return String.join("\n", typed.items().stream().map(i -> read(book, i)).toList());
             }
@@ -174,7 +186,7 @@ public final class Calculator {
             if (asks > 0 && asks < typed.items().size()) {
                 return "cannot read that: some of it asks and some of it says";
             }
-            return asks > 0 ? ask(book, typed) : say(book, typed, line, newBefore, orderedBefore);
+            return asks > 0 ? ask(book, typed, line) : say(book, typed, line, newBefore, orderedBefore);
         } catch (Typed.Unreadable e) {
             return "cannot read that: " + e.getMessage();
         }
@@ -234,6 +246,13 @@ public final class Calculator {
         if (clash == null && laws) {
             clash = book.above.clash();
         }
+        if (clash == null) {
+            clash = book.members.clash((x, m, without) -> isMember(book, x, m, without, () -> {
+                Book again = book();
+                again.say(again.read(line));
+                return again;
+            }));
+        }
         if (clash != null) {
             return REJECTED + reason(line, clash);
         }
@@ -259,6 +278,13 @@ public final class Calculator {
     private String reason(String line, String clash) {
         Book before = book();
         for (Typed.Item item : before.read(line).items()) {
+            if (item.member() != null) {
+                Scopes.Told told = isMember(before, item.sides().getFirst(), item.member(), null, () -> asked(line));
+                if (told.isIn().isSettled() && told.when().isEmpty() && !told.isIn().possible().contains(item.member().is())) {
+                    Typed.Member m = item.member();
+                    return item.texts().getFirst() + " is " + new Typed.Member(m.name(), m.type(), !m.is());
+                }
+            }
             for (int k = 1; k < item.sides().size() && laws; k++) {
                 Typed.Sign sign = item.signs().get(k - 1);
                 if (sign == Typed.Sign.SAME && clash.endsWith("the same") || !isWrong(before, item.sides().get(k - 1), item.sides().get(k), sign)) {
@@ -316,9 +342,45 @@ public final class Calculator {
         return same.unsettled() == null && same.possible().size() == 2 ? book.above.same(a, b) : same;
     }
 
-    private String ask(Book book, Typed.Line typed) {
+    /** Everything that was said, and a line that was read after it but not said. */
+    private Book asked(String line) {
+        Book book = book();
+        book.read(line);
+        return book;
+    }
+
+    /**
+     * Whether something is of a type or in a scope, whatever {@code member} says of that, leaving out what {@code without} says. {@code again} makes the
+     * same book again, to try something in.
+     */
+    private Scopes.Told isMember(Book book, int x, Typed.Member member, Members.Claim without, Supplier<Book> again) {
+        if (member.type() == null) {
+            return book.members.isIn(x, member.name(), book.scopes.get(member.name()), laws, without);
+        }
+        Scopes.Told told = book.members.is(x, member.type(), laws, without);
+        return told.isIn().isSettled() || !laws || member.type() != Members.Type.WHOLE ? told : isWhole(again.get(), x);
+    }
+
+    /** Whether nothing is left over when ones are taken away, by the laws. The book is of no use after this. */
+    private static Scopes.Told isWhole(Book aside, int x) {
+        int zero = aside.ledger.whole(0);
+        int rest = aside.turns.rest(x, aside.ledger.whole(1));
+        // To ask for what is left over says that it is a real number, which may not fit.
+        if (aside.ordinary.clash() != null || aside.above.clash() != null) {
+            return new Scopes.Told(Answer.of(Set.of(false)), List.of());
+        }
+        Answer<Boolean> same = same(aside, rest, zero);
+        if (same.unsettled() == null && same.isSettled()) {
+            return new Scopes.Told(same, aside.ordinary.when(rest, zero));
+        }
+        aside.ledger.equate(rest, zero);
+        boolean fits = aside.ordinary.clash() == null && aside.above.clash() == null;
+        return new Scopes.Told(Answer.of(fits ? Set.of(true, false) : Set.of(false)), List.of());
+    }
+
+    private String ask(Book book, Typed.Line typed, String line) {
         // With anything but = in it, it is asked whether all of that is so.
-        boolean plain = typed.items().stream().allMatch(i -> i.in() == null && i.signs().stream().allMatch(s -> s == Typed.Sign.SAME));
+        boolean plain = typed.items().stream().allMatch(i -> i.member() == null && i.signs().stream().allMatch(s -> s == Typed.Sign.SAME));
         boolean depends = false;
         boolean unordered = false;
         Set<String> when = new LinkedHashSet<>();
@@ -374,13 +436,17 @@ public final class Calculator {
         }
         String open = null;
         for (Typed.Item item : typed.items()) {
-            if (item.in() != null) {
-                Scopes.Told told = book.within.isIn(item.sides().getFirst(), book.scopes.get(item.in()), laws);
-                if (!told.isIn().possible().contains(true)) {
+            if (item.member() != null) {
+                Typed.Member member = item.member();
+                Scopes.Told told = isMember(book, item.sides().getFirst(), member, null, () -> asked(line));
+                if (!told.isIn().possible().contains(member.is())) {
                     return "no" + (told.when().isEmpty() ? "" : ", if " + String.join(" and ", told.when()));
                 }
                 if (open == null && !told.isIn().isSettled()) {
-                    open = "not settled: nothing found so far puts " + item.text() + " in " + item.in();
+                    String it = item.texts().getFirst();
+                    open = member.type() == null ? "not settled: nothing found so far puts " + it + " in " + member.name()
+                            : laws && member.type() == Members.Type.ORDINARY ? "not settled, but " + it + " is taken to be ordinary"
+                            : "not settled: nothing found so far says whether " + it + " is " + member.name();
                 }
                 when.addAll(told.when());
             }

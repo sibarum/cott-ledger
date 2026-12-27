@@ -24,8 +24,9 @@ import java.util.Set;
  * <p>A function can be given to another or to a macro by its name alone, as in {@code h(f)}. That {@code h} needs one is found from how it uses
  * its parameter ({@link Shape}), and is checked where {@code h} is called.
  *
- * <p>A scope is a name for all that can be made from some things ({@link Scopes}), as {@code F is made from x, r}. {@code x^2 in F?} asks
- * whether something is in it. The words are only read like this there, and are names anywhere else.
+ * <p>A scope is a name for all that can be made from some things ({@link Scopes}), as {@code F is made from x, r}. {@code x^2 in F} says that
+ * something is in it, and {@code n is whole} that something is of a type ({@link Members}). {@code !in} and {@code !is} say that it is not, and a {@code ?}
+ * right after any of these asks. The words are only read like this between two things, and are names anywhere else.
  */
 final class Typed {
 
@@ -41,9 +42,25 @@ final class Typed {
     /**
      * The sides, by entry and as typed ({@code texts}), what stands between each two of them, and how it was typed. A {@code !=} is the only sign in its item. If a macro
      * says it, that is with what it was called with in place of its parameters. It asks if its signs end in {@code ?}, or if there is a
-     * {@code ?} after the macro. If it asks whether its one side is in a scope, that is {@code in}, and otherwise {@code in} is {@code null}.
+     * {@code ?} after the macro. If it is about whether its one side is in a scope or of a type, that is {@code member}, and otherwise {@code member} is
+     * {@code null}.
      */
-    record Item(List<Integer> sides, List<String> texts, List<Sign> signs, boolean asks, String text, boolean byMacro, String in) {}
+    record Item(List<Integer> sides, List<String> texts, List<Sign> signs, boolean asks, String text, boolean byMacro, Member member) {
+
+        /** Whether it neither says nor asks whether anything is so. */
+        boolean isAlone() {
+            return sides.size() == 1 && member == null;
+        }
+    }
+
+    /** That something is in the scope {@code name}, or of that {@code type} if this is not {@code null}, or that it is not if this is not {@code is}. */
+    record Member(String name, Members.Type type, boolean is) {
+
+        @Override
+        public String toString() {
+            return (is ? "" : "not ") + (type == null ? "in " : "") + name;
+        }
+    }
 
     /** What is said of two sides. */
     enum Sign {
@@ -108,6 +125,8 @@ final class Typed {
     private static final char ORDER = '<';
     /** {@code &} or {@code !&}, saying or asking. */
     private static final char FACES = '&';
+    /** {@code !is} or {@code !in}. Without the {@code !} they are names, until it is seen where they stand. */
+    private static final char NOT_MEMBER = '|';
     private static final char NAME = 'a';
     private static final char NUMBER = '0';
     private static final char END = '.';
@@ -212,6 +231,10 @@ final class Typed {
                 i += c == '&' ? 1 : 2;
                 i += text.startsWith("?", i) ? 1 : 0;
                 out.add(new Token(FACES, text.substring(from, i), from));
+            } else if ((text.startsWith("!is", i) || text.startsWith("!in", i))
+                    && (i + 3 == text.length() || !Character.isLetterOrDigit(text.charAt(i + 3)) && text.charAt(i + 3) != '_')) {
+                i += 3;
+                out.add(new Token(NOT_MEMBER, text.substring(from, i), from));
             } else if (c == '<' || c == '>') {
                 i += text.startsWith("=", i + 1) ? 2 : 1;
                 i += text.startsWith("?", i) ? 1 : 0;
@@ -265,15 +288,17 @@ final class Typed {
                 if (asks && own() > before) {
                     throw new Unreadable(name + " has names of its own, which are new every time, so it cannot be asked about");
                 }
-                said.forEach(i -> out.add(asks ? new Item(i.sides(), i.texts(), i.signs(), true, i.text(), true, null) : i));
+                said.forEach(i -> out.add(asks ? new Item(i.sides(), i.texts(), i.signs(), true, i.text(), true, i.member()) : i));
             } else {
                 int from = next;
                 List<Integer> sides = new ArrayList<>(List.of(sum()));
                 List<String> texts = new ArrayList<>(List.of(written(from)));
                 List<Sign> signs = new ArrayList<>();
                 boolean asks = false;
-                if (asksIn()) {
-                    out.add(new Item(List.copyOf(sides), List.copyOf(texts), List.of(), true, written(from), byMacro, in()));
+                if (isMember()) {
+                    asks = tokens.get(next + 1).kind() == '?';
+                    Member member = member();
+                    out.add(new Item(List.copyOf(sides), List.copyOf(texts), List.of(), asks, written(from), byMacro, member));
                     continue;
                 }
                 while (isSign(kind())) {
@@ -300,15 +325,15 @@ final class Typed {
                     texts.add(written(side));
                 }
                 out.add(new Item(List.copyOf(sides), List.copyOf(texts), List.copyOf(signs), asks, written(from), byMacro, null));
-                if (asksIn()) {
-                    throw new Unreadable("only one thing can be asked to be in a scope; use commas for more");
+                if (isMember()) {
+                    throw new Unreadable("only one thing can be in a scope or of a type; use commas for more");
                 }
             }
         } while (take(','));
         return out;
     }
 
-    // ---- scopes ----
+    // ---- scopes and types ----
 
     private boolean isName(int ahead) {
         return next + ahead < tokens.size() && tokens.get(next + ahead).kind() == NAME;
@@ -318,20 +343,51 @@ final class Typed {
         return isName(ahead) && tokens.get(next + ahead).text().equals(word);
     }
 
-    /** Whether {@code in}, a name and a {@code ?} are next. A name has no other use for a {@code ?} after it. */
-    private boolean asksIn() {
-        return isWord(0, "in") && isName(1) && tokens.get(next + 2).kind() == '?';
+    /**
+     * Whether {@code is} or {@code in} is next and not a name. It is not if a {@code ?} comes after it, or a type or a scope and nothing more. If neither
+     * is known by that name it is still not one, unless it was used as one before.
+     */
+    private boolean isMember() {
+        if (kind() == NOT_MEMBER) {
+            return true;
+        }
+        boolean is = isWord(0, "is");
+        if (!is && !isWord(0, "in")) {
+            return false;
+        }
+        if (tokens.get(next + 1).kind() == '?') {
+            return true;
+        }
+        if (!isName(1) || "?,".indexOf(tokens.get(next + 2).kind()) < 0 && tokens.get(next + 2).kind() != END) {
+            return false;
+        }
+        String word = tokens.get(next).text();
+        String name = tokens.get(next + 1).text();
+        return scopes.containsKey(name) || is && Members.Type.of(name) != null || !names.containsKey(word) && !given.containsKey(word);
     }
 
-    /** The name of the scope that is asked about. */
-    private String in() {
-        next++;
-        String name = tokens.get(next++).text();
+    /** What something is said or asked to be in, or to be. */
+    private Member member() {
+        Token word = tokens.get(next++);
+        boolean isType = word.text().endsWith("is");
+        String example = isType ? "n " + word.text() + "? whole" : "x " + word.text() + "? F";
         take('?');
-        if (!scopes.containsKey(name)) {
-            throw new Unreadable(name + " is not a scope; to make one, write " + name + " is made from and the things, with commas between them");
+        if (kind() != NAME) {
+            throw new Unreadable("after " + word.text() + (isType ? " comes a type: " + Members.Type.all() : " comes the name of a scope"));
         }
-        return name;
+        String name = tokens.get(next++).text();
+        if (kind() == '?') {
+            throw new Unreadable("to ask, write the ? right after " + word.text() + ", as in " + example);
+        }
+        Members.Type type = isType ? Members.Type.of(name) : null;
+        if (isType && type == null) {
+            throw new Unreadable(scopes.containsKey(name) ? name + " is a scope and not a type; write in for is" : name + " is not a type; those are " + Members.Type.all());
+        }
+        if (!isType && !scopes.containsKey(name)) {
+            throw new Unreadable(Members.Type.of(name) != null ? name + " is a type and not a scope; write is for in"
+                    : name + " is not a scope; to make one, write " + name + " is made from and the things, with commas between them");
+        }
+        return new Member(name, type, word.kind() == NAME);
     }
 
     private void scope() {
@@ -459,7 +515,7 @@ final class Typed {
         Typed body = new Typed(text, macro.body(), aside, new HashMap<>(), new HashMap<>(), name, macros, scopes, given, new HashSet<>(), new Turns(aside), true, function, count);
         if (function) {
             body.sum();
-            if (isSign(body.kind())) {
+            if (isSign(body.kind()) || body.isMember()) {
                 throw new Unreadable("a function is a value and says nothing; a name with a $ is for what says something");
             }
             body.end();
@@ -470,7 +526,7 @@ final class Typed {
         if (items.stream().anyMatch(Item::asks)) {
             throw new Unreadable("a macro says things and cannot ask; put the ? after it where it is used");
         }
-        if (items.stream().anyMatch(i -> i.sides().size() == 1)) {
+        if (items.stream().anyMatch(Item::isAlone)) {
             throw new Unreadable("everything in a macro has to have an =, != or <");
         }
         body.end();
@@ -681,7 +737,7 @@ final class Typed {
                     throw new Unreadable("what is left over is only known for what is above zero, as in 7 % 2");
                 }
                 out = turns.rest(out, side);
-            } else if (asksIn()) {
+            } else if (isMember()) {
                 return out;
             } else if (kind() == NAME || kind() == NUMBER || kind() == '(') {
                 out = ledger.multiply(out, power());
@@ -742,7 +798,7 @@ final class Typed {
                             + "), with no space, or give it to something that takes a function");
                 }
                 if (scopes.containsKey(t.text())) {
-                    throw new Unreadable(t.text() + " is a scope and not a value; to ask whether something is in it, write x in " + t.text() + "?");
+                    throw new Unreadable(t.text() + " is a scope and not a value; to ask whether something is in it, write x in? " + t.text());
                 }
                 if (isFunction) {
                     throw new Unreadable(t.text() + " is not a parameter, and a function can only use its parameters and functions defined before it");
@@ -804,7 +860,7 @@ final class Typed {
     private Unreadable unexpected() {
         Token t = tokens.get(next);
         if (t.kind() == '?') {
-            return new Unreadable("to ask, write =?, !=? or <? between two things, or ? right after a macro or a scope, as in x in F?");
+            return new Unreadable("to ask, write =?, !=? or <? between two things, is? or in? before a type or a scope, or ? right after a macro");
         }
         return new Unreadable(t.kind() == END ? "something is missing at the end"
                 : "'" + t.text() + "' is not expected at place " + (t.at() + 1));

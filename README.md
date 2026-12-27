@@ -554,14 +554,14 @@ A scope is a name for everything that can be made from a few things by adding, s
 
 ```
 > F is made from x
-> 3x^2 + 1/2 in F?
+> 3x^2 + 1/2 in? F
 yes
-> y in F?
+> y in? F
 not settled: nothing found so far puts y in F
 > y = x + 1
-> y in F?
+> y in? F
 yes
-> 1/x in F?
+> 1/x in? F
 not settled: nothing found so far puts 1/x in F
 ```
 
@@ -572,15 +572,35 @@ Nothing puts `y` in `F` at first, but a later line does. So "not settled" is not
 no ordinary value fits i, j, k, so the order of * may matter there
 > Complexes is made from i
 > Quaternions is made from i, j, k
-> i in Quaternions?
+> i in? Quaternions
 yes
-> j in Complexes?
+> j in? Complexes
 no
-> j^2 in Complexes?
+> j^2 in? Complexes
 yes
 ```
 
 It goes by what a thing comes to, and not by how it is written. `j^2` is `-1`, and that is a number.
+
+## What kind of number
+
+You can also ask of what type something is: `whole`, `fraction`, `ordinary` or `any`. Each is part of the next, so `3` is all four.
+
+```
+> x = 2 - y
+> x is? whole
+not settled: nothing found so far says whether x is whole
+> x is? ordinary
+not settled, but x is taken to be ordinary
+> y is whole
+> x is? whole
+yes
+> y = 1/2
+Rejected! Reason: y is not 1/2
+```
+
+Nobody said that `x` is ordinary. It is worked with as if it were, as you would do yourself, but if you ask, you are told that this is not known.
+Without a `?` the same words say it, and `!is` says the opposite.
 
 ## More than one direction
 
