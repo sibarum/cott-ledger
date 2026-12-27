@@ -41,7 +41,7 @@ class RestsTest {
         says("2 or 0", "x % 4");
         says("different", "x =? 3");
         says("1", "(-1)^x");
-        says("Rejected! Reason: this cannot hold together with what was said before", "x % 4 = 1");
+        says("Rejected! Reason: x % 4 is not 1", "x % 4 = 1");
         says("", ":clear");
         says("", "x % y = 0, z = x/y");
         says("0", "z % 1");
@@ -57,10 +57,15 @@ class RestsTest {
         says("1 or 0", "k % 2");
         says("", "0 < k <= 3");
         says("3 or 2 or 1\n7 or 5 or 3", "k, 2k + 1");
+        says("not settled: they can be the same or different", "k =? 3");
+        says("different", "k =? 4");
         says("", "k != 2");
         says("3 or 1", "k");
+        says("different", "k =? 2");
+        says("not settled: they can be the same or different", "k =? 3");
         says("", "k != 1");
         says("3", "k");
+        says("same", "k =? 3");
         says("Rejected! Reason: k and 3 are the same", "k != 3");
         says("", ":clear");
         says("", "k % 1 = 0");

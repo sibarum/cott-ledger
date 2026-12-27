@@ -83,6 +83,28 @@ class AboveTest {
         rejected("x and y are the same", "x != y");
     }
 
+    /** That one is at most the other does not say that they are the same, nor that they differ. */
+    @Test
+    void fromOneSideOnly() {
+        String either = "not settled: they can be the same or different";
+        says("", "x >= 0");
+        says(either, "x =? 0");
+        says("", "x = 1");
+        says("different", "x =? 0");
+        says("", ":clear");
+        says("", "x <= 5");
+        says(either, "x =? 5");
+        says(either, "5 =? x");
+        says("different", "x =? 6");
+        says("", "x != 5");
+        says("different", "x =? 5");
+        says("", ":clear");
+        says("", "x <= y");
+        says(either, "x =? y");
+        says("", "y <= x");
+        says("same", "x =? y");
+    }
+
     /** What is above or below anything is a real number, which has no square below zero. */
     @Test
     void onlyRealNumbersHaveAnOrder() {

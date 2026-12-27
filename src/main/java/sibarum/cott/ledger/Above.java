@@ -186,8 +186,17 @@ final class Above {
         if (ordinary.hasWholes()) {
             try {
                 Known known = new Known(x, y);
-                if (known.of(x) != null && known.of(y) != null && known.isBetween(known.of(x).minus(known.of(y)))) {
-                    return Answer.of(Set.of(false));
+                if (known.of(x) != null && known.of(y) != null) {
+                    Words apart = known.of(x).minus(known.of(y));
+                    if (known.isBetween(apart)) {
+                        return Answer.of(Set.of(false));
+                    }
+                    // If few whole numbers are left, zero is the only one, or one of them, or none.
+                    List<Rational> all = known.all(apart);
+                    if (all != null && !all.isEmpty()) {
+                        boolean canBeSame = all.stream().anyMatch(Rational::isZero);
+                        return Answer.of(!canBeSame ? Set.of(false) : all.size() == 1 ? Set.of(true) : EITHER);
+                    }
                 }
             } catch (Algebra.TooLarge e) {
                 // Then it is seen below.
@@ -198,8 +207,9 @@ final class Above {
         if (!up.real().isEmpty() || !down.real().isEmpty() || !up.answer().isSettled() && !down.answer().isSettled()) {
             return Answer.of(EITHER);
         }
-        boolean isUp = up.answer().possible().contains(true);
-        boolean isDown = down.answer().possible().contains(true);
+        // Only what is certain counts: after x >= 0 it is still open whether x <= 0.
+        boolean isUp = up.answer().possible().equals(Set.of(true));
+        boolean isDown = down.answer().possible().equals(Set.of(true));
         // That one is not at most the other says that they differ, whether or not they are real.
         return isUp && isDown ? Answer.of(Set.of(true)) : isUp && down.answer().isSettled() || isDown && up.answer().isSettled()
                 || !isUp && !isDown ? differ(x, y) : Answer.of(EITHER);
