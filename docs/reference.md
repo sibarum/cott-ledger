@@ -536,4 +536,4 @@ are for reading only and never decide anything.
 
 ## Building
 
-`mvn test`. Java 25.
+`mvn test` in the root folder. Java 25. The code is in the module `cott-ledger`, and `pom.xml` in the root holds the versions for every module.

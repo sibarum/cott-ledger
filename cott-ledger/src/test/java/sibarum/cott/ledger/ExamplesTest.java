@@ -25,7 +25,7 @@ class ExamplesTest {
     @ParameterizedTest
     @ValueSource(strings = {"README.md", "docs/reference.md"})
     void saysWhatTheDocumentSays(String name) throws IOException {
-        Path file = Path.of(name);
+        Path file = Path.of("..").resolve(name); // the documents are in the root folder, above this module
         String text = Files.readString(file);
         String end = text.contains("\r\n") ? "\r\n" : "\n";
         String before = text.replace("\r\n", "\n");

@@ -2,4 +2,4 @@
 # The calculator. Needs `mvn compile` first.
 here=$(cd "$(dirname "$0")" && pwd)
 command -v cygpath >/dev/null 2>&1 && here=$(cygpath -m "$here")
-exec java -cp "$here/target/classes" sibarum.cott.ledger.Calculator "$@"
+exec java -cp "$here/cott-ledger/target/classes" sibarum.cott.ledger.Calculator "$@"
