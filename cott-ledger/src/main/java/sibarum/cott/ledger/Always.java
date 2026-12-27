@@ -50,6 +50,8 @@ final class Always {
     static final int MAX_TRIED = 20;
     /** No more ways than this to find a shape are followed at once. */
     private static final int MAX_FOUND = 2000;
+    /** Sums in sums are not followed further than this to see that they are not below zero. */
+    private static final int MAX_DEPTH = 4;
 
     private final Ledger ledger;
     private final NoLaws noLaws;
@@ -60,6 +62,7 @@ final class Always {
     private final List<Rule> rules = new ArrayList<>();
     private final List<Use> uses = new ArrayList<>();
     private boolean hasMore;
+    private int depth;
 
     // ---- the values as they stand in one round ----
 
@@ -196,10 +199,8 @@ final class Always {
                 case SAME -> same;
                 case DIFFERS -> !same && (order != null && order != 0 || ledger.differences().stream()
                         .anyMatch(d -> isBoth(d.left(), d.right(), a, b) || isBoth(d.left(), d.right(), b, a)));
-                case BELOW -> order != null && order < 0;
-                case AT_MOST -> order != null && order <= 0;
-                case ABOVE -> order != null && order > 0;
-                case AT_LEAST -> order != null && order >= 0;
+                case BELOW, AT_MOST -> isBelow(a, b, sign.isStrict());
+                case ABOVE, AT_LEAST -> isBelow(b, a, sign.isStrict());
                 case TOGETHER -> order != null && x.signum() * y.signum() > 0;
                 case NOT_TOGETHER -> order != null && x.signum() * y.signum() <= 0;
             };
@@ -208,6 +209,46 @@ final class Always {
             }
         }
         return true;
+    }
+
+    /** Whether that is so of two numbers, was said, or follows from one line and a number, or for a sum of whole numbers from its parts. */
+    private boolean isBelow(int a, int b, boolean strict) {
+        Rational x = number(a);
+        Rational y = number(b);
+        if (x != null && y != null) {
+            return x.minus(y).signum() < (strict ? 0 : 1);
+        }
+        for (Ledger.Bound s : ledger.bounds()) {
+            boolean low = noLaws.valueOf(s.low()) == noLaws.valueOf(a);
+            boolean high = noLaws.valueOf(s.high()) == noLaws.valueOf(b);
+            Rational l = number(s.low());
+            Rational h = number(s.high());
+            int before = low ? 0 : high && x != null && l != null ? x.minus(l).signum() : 1;
+            int after = high ? 0 : low && y != null && h != null ? h.minus(y).signum() : 1;
+            if (before <= 0 && after <= 0 && (!strict || s.strict() || before < 0 || after < 0)) {
+                return true;
+            }
+        }
+        if (x == null || x.signum() > 0) {
+            return false;
+        }
+        for (int id = 0; id < ledger.size(); id++) {
+            if (ledger.entry(id) instanceof Entry.Closed c && c.op() == Op.ADD && c.left() < id && c.right() < id && noLaws.valueOf(id) == noLaws.valueOf(b)
+                    && isWhole(c.left()) && isWhole(c.right()) && depth < MAX_DEPTH) {
+                depth++;
+                boolean is = isBelow(a, c.left(), false) && isBelow(a, c.right(), false) && x.signum() == 0
+                        && (!strict || isBelow(a, c.left(), true) || isBelow(a, c.right(), true));
+                depth--;
+                if (is) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isWhole(int id) {
+        return members.is(id, Members.Type.WHOLE, false, null).isIn().possible().equals(Set.of(true));
     }
 
     private boolean isBoth(int left, int right, int a, int b) {

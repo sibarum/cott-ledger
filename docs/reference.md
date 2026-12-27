@@ -365,6 +365,10 @@ no ordinary value fits w, so the laws are not used there
   and what is asked is certainly not, the answer is `no, as with` that one. If neither shows anything it is "not settled": there may still be something for which it fails.
 
   Without the laws it is `yes` only if it follows from the lines. That it does not is no `no`. An example is given only if two whole numbers would be the same if it were so.
+
+  What is not found that way is tried by induction, for each name of type `whole`. It has to be so for `0`, for `n + 1` if it is so for `n`, and for `n` if it is so for `n + 1`. That is all there is to
+  whole numbers, so it needs no rule and works without the laws too. After `n >= 5` or `n < 3` it starts there and goes one way. A condition that says anything else of `n`, as `n != 7`, rules
+  this out. All other names stay as they are, and one induction is never made inside of another. If it needs one, ask for that first and say what was shown as a rule.
 * `for any a, b: a b = b a` without a `?` is a rule (`Always`). It can only be said and used with `:nolaws`, and after the `:` it can only have `=`. With the laws it is kept and does nothing.
 
   A rule is used wherever something typed or said has the shape of one of its sides, for values known to be of its types and if its conditions are known to be so. So one side has to have every

@@ -717,13 +717,17 @@ public final class Calculator {
             if (fails != null) {
                 return "no, as with " + fails + notInHead(typed, line);
             }
-            if (!always) {
+            String by = always ? null : byInduction(typed, line);
+            if (!always && by == null) {
                 return (told.equals("nothing fits") || told.startsWith("no order") || laws && (told.equals("no") || told.equals("different")) ? told.replace("different", "no")
                         : !laws && told.contains("needs the laws") ? told
                         : laws ? "not settled: it was not shown, and nothing was found for which it fails"
                         : further(book, "not settled: it does not follow from the lines", List.of())) + notInHead(typed, line);
             }
-            out = "yes";
+            out = always ? "yes" : "yes, by induction on " + by;
+            if (!always) {
+                when.clear();
+            }
         }
         if (laws) {
             String ordinary = assumed(book, typed, String.join(" ", when));
@@ -732,6 +736,146 @@ public final class Calculator {
             }
         }
         return out + (when.isEmpty() ? "" : ", if " + String.join(" and ", when)) + notInHead(typed, line);
+    }
+
+    // ---- induction ----
+
+    /** A book for one part of a proof, and what is to be shown in it. */
+    private record Part(Book book, List<Typed.Item> shows) {}
+
+    /**
+     * The whole number for which it can be shown step by step, or {@code null}. A whole number is reached from any other by adding or taking away ones. So it is shown
+     * for one of them, then for {@code n + 1} if it is so for {@code n}, and for {@code n} if it is so for {@code n + 1}. If the conditions say where to start or to stop, one
+     * way is enough. All other names stay as they are.
+     */
+    private String byInduction(Typed.Line typed, String line) {
+        List<Typed.Variable> variables = typed.head().variables();
+        // The same line gives the same entries.
+        Book book = book();
+        book.read(line);
+        for (int at = 0; at < variables.size(); at++) {
+            if (variables.get(at).type() != Members.Type.WHOLE) {
+                continue;
+            }
+            Range range = range(book, typed.head(), at);
+            if (range == null) {
+                continue;
+            }
+            int n = at;
+            BigInteger from = range.low() != null ? range.low() : range.high() != null ? range.high() : BigInteger.ZERO;
+            boolean up = range.low() != null || range.high() == null;
+            boolean down = range.low() == null;
+            if (isShown(() -> first(line, n, from)) && (!up || isShown(() -> step(line, n, true))) && (!down || isShown(() -> step(line, n, false)))) {
+                return variables.get(at).name();
+            }
+        }
+        return null;
+    }
+
+    /** The least and the greatest whole number that conditions allow, each {@code null} if there is none. */
+    private record Range(BigInteger low, BigInteger high) {}
+
+    /** What the conditions leave for a name, or {@code null} if one of them says more of it than where it starts or stops. */
+    private static Range range(Book book, Typed.Head head, int at) {
+        Typed.Variable v = head.variables().get(at);
+        BigInteger low = null;
+        BigInteger high = null;
+        for (Typed.Item item : head.with()) {
+            if (item.sides().stream().noneMatch(s -> rests(book, s, v.entry()))) {
+                continue;
+            }
+            for (int k = 0; k < item.sides().size(); k++) {
+                if (item.member() != null || item.sides().get(k) != v.entry() && number(item.texts().get(k)) == null) {
+                    return null;
+                }
+            }
+            for (int k = 1; k < item.sides().size(); k++) {
+                Typed.Sign sign = item.signs().get(k - 1);
+                if (!sign.isUp() && !sign.isDown()) {
+                    return null;
+                }
+                boolean first = item.sides().get(k - 1) == v.entry();
+                Rational bound = number(item.texts().get(first ? k : k - 1));
+                if (bound == null) {
+                    return null;
+                }
+                if (!first && item.sides().get(k) != v.entry()) {
+                    continue;
+                }
+                BigInteger floor = bound.num().subtract(bound.num().mod(bound.den())).divide(bound.den());
+                boolean isWhole = bound.den().equals(BigInteger.ONE);
+                if (first == sign.isDown()) {
+                    BigInteger least = isWhole && !sign.isStrict() ? floor : floor.add(BigInteger.ONE);
+                    low = low == null ? least : low.max(least);
+                } else {
+                    BigInteger most = isWhole && sign.isStrict() ? floor.subtract(BigInteger.ONE) : floor;
+                    high = high == null ? most : high.min(most);
+                }
+            }
+        }
+        return new Range(low, high);
+    }
+
+    /** A number as typed, or {@code null}. */
+    private static Rational number(String text) {
+        return text.matches("-?\\d+(/0*[1-9]\\d*)?") ? fraction(text) : null;
+    }
+
+    private boolean isShown(Supplier<Part> again) {
+        Part part = again.get();
+        Book book = part.book();
+        // If it does not fit it may be that nothing is left to show, but that is not looked into.
+        if (laws ? book.ordinary.clash() != null || book.above.clash() != null
+                : book.noLaws.clash() != null || book.always.use(false, Always.MAX_USES) != null) {
+            return false;
+        }
+        return List.of("yes", "same").contains(ask(book, part.shows(), () -> again.get().book()));
+    }
+
+    /** Entries for all names in a head but one, which are unknowns of their types. */
+    private static Map<String, Integer> others(Book book, Typed.Head head, int but) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (int k = 0; k < head.variables().size(); k++) {
+            if (k != but) {
+                out.put(head.variables().get(k).name(), unknown(book, head.variables().get(k)));
+            }
+        }
+        return out;
+    }
+
+    private static int unknown(Book book, Typed.Variable v) {
+        int id = book.ledger.unknown();
+        book.its.put(id, v.name());
+        if (v.type() != Members.Type.ANY) {
+            book.say(id, v.name() + " is " + v.type(), new Typed.Member(v.type().toString(), v.type(), true));
+        }
+        return id;
+    }
+
+    private Part first(String line, int at, BigInteger from) {
+        Typed.Head head = book().read(line).head();
+        Book book = book();
+        Map<String, Integer> values = others(book, head, at);
+        values.put(head.variables().get(at).name(), book.ledger.whole(from));
+        Typed.Line typed = book.read(line, values);
+        book.say(typed.head().with());
+        return new Part(book, typed.items());
+    }
+
+    private Part step(String line, int at, boolean up) {
+        Typed.Head head = book().read(line).head();
+        Book book = book();
+        Map<String, Integer> values = others(book, head, at);
+        String name = head.variables().get(at).name();
+        int n = unknown(book, head.variables().get(at));
+        values.put(name, n);
+        Typed.Line one = book.read(line, values);
+        values.put(name, book.ledger.add(n, book.ledger.whole(1)));
+        Typed.Line next = book.read(line, values);
+        book.say(one.head().with());
+        book.say(next.head().with());
+        book.say((up ? one : next).items());
+        return new Part(book, (up ? next : one).items());
     }
 
     /**

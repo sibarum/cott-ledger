@@ -641,6 +641,23 @@ Rejected! Reason: "for any x: x * 0 = 0" with x = w does not fit with the rest
 
 So it is that rule which leaves no room for `1/0`.
 
+A rule for every whole number need not be taken on trust. Say what a power is, that things can be grouped in any way, and what `0` and `1` do:
+
+```
+> :nolaws
+no laws: only the lines as written
+> z^0 = 1
+> for whole n: z^(n + 1) = z^n z
+> for any x: x * 1 = x
+> for any x: x + 0 = x
+> for any x, y, w: (x y) w = x (y w)
+> for any x, y, w: (x + y) + w = x + (y + w)
+> for whole m, n with n >= 0: z^m z^n =? z^(m + n)
+yes, by induction on n
+```
+
+It is so for `0`, and if it is so for one number then for the next, so it is so for all of them. Leave out any of those lines and it no longer follows.
+
 ## More than one direction
 
 A function of both `x` and `y` has a slope in each direction. So say `$Calculus()` twice, with other names the second time, and that the two

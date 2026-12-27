@@ -33,7 +33,7 @@ With `:nolaws`, the rule for `(-1)^a (-1)^b` above is used for `1/2` and `1/3`, 
    still worked with as if they were ordinary, until something shows that they are not, as anyone reading that line would. That is an
    assumption and not a type: `x is? ordinary` is "not settled, but assumed", and `x is? whole` is "not settled". A type in a `for` is
    met only by what is known. With `:nolaws` nothing is assumed.
-7. [ ] **Induction** for `for whole n`, so that a rule can be proved from smaller ones.
+7. [x] **Induction** for `for whole n`, so that a rule can be proved from smaller ones. Not done: one induction inside of another.
 8. [ ] **Rules that say more than `=`**, such as `for whole n: n (n + 1)/2 is whole`, and rules with the laws.
 
 ## On hold
