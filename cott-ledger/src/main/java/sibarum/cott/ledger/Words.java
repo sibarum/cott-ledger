@@ -27,7 +27,7 @@ record Words(Map<Words.Term, Rational> terms) {
         for (int k = 0; c == 0 && k < x.word().size(); k++) {
             c = x.word().get(k) - y.word().get(k);
         }
-        if (c != 0) {
+        if (c != 0 || x.ordinary().isEmpty() && y.ordinary().isEmpty()) {
             return c;
         }
         c = degree(x) - degree(y);
@@ -48,7 +48,11 @@ record Words(Map<Words.Term, Rational> terms) {
     }
 
     private static int degree(Term t) {
-        return t.ordinary().values().stream().mapToInt(n -> n).sum();
+        int out = 0;
+        for (int n : t.ordinary().values()) {
+            out += n;
+        }
+        return out;
     }
 
     static Words of(Poly p) {

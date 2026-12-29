@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +39,25 @@ final class Rules {
         }
     }
 
+    /** Everything that the rules found depend on. */
+    private record Asked(List<Words> from, List<Words> notZero, Integer solving) {}
+
+    /** What was found. */
+    private record Found(List<Rule> rules, boolean clashes) {}
+
+    /** How many are kept, those asked for last. */
+    private static final int MAX_KEPT = 512;
+
+    /** What was found before. A session is worked out again for every line, and mostly comes to the same rules. */
+    private static final Map<Asked, Found> KEPT = new LinkedHashMap<>(16, 0.75f, true) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Asked, Found> eldest) {
+            return size() > MAX_KEPT;
+        }
+    };
+
     static final Rules NONE = new Rules(List.of(), List.of());
 
     private final List<Words> from;
@@ -59,8 +80,21 @@ final class Rules {
                 .thenComparing(Words.ORDER);
         this.from = List.copyOf(zero);
         this.notZero = List.copyOf(notZero);
+        Asked asked = new Asked(this.from, this.notZero, solving);
+        Found before;
+        synchronized (KEPT) {
+            before = KEPT.get(asked);
+        }
+        if (before != null) {
+            rules.addAll(before.rules());
+            clashes = before.clashes();
+            return;
+        }
         find();
         clashes |= this.notZero.stream().anyMatch(this::isZero);
+        synchronized (KEPT) {
+            KEPT.put(asked, new Found(List.copyOf(rules), clashes));
+        }
     }
 
     private boolean hasSolving(Words w) {
@@ -68,7 +102,13 @@ final class Rules {
     }
 
     private Words.Term lead(Words w) {
-        return w.terms().keySet().stream().max(order).orElseThrow();
+        Words.Term out = null;
+        for (Words.Term t : w.terms().keySet()) {
+            if (out == null || order.compare(t, out) > 0) {
+                out = t;
+            }
+        }
+        return java.util.Objects.requireNonNull(out);
     }
 
     private boolean isZero(Words w) {
@@ -292,6 +332,7 @@ final class Rules {
 
     private void find() {
         List<Words> todo = new ArrayList<>(from);
+        Map<Words, Words.Term> leads = new IdentityHashMap<>();
         boolean turn = false;
         try {
             while (!todo.isEmpty() && steps < MAX_STEPS) {
@@ -305,11 +346,13 @@ final class Rules {
                         next = w;
                         break;
                     }
-                    if ((!its || hasSolving(w)) && (next == null || Words.ORDER.compare(lead(w), lead(next)) < 0)) {
+                    if ((!its || hasSolving(w)) && (next == null || Words.ORDER.compare(
+                            leads.computeIfAbsent(w, this::lead), leads.computeIfAbsent(next, this::lead)) < 0)) {
                         next = w;
                     }
                 }
                 todo.remove(next);
+                leads.remove(next);
                 steps++;
                 next = reduce(next);
                 if (next.isZero()) {

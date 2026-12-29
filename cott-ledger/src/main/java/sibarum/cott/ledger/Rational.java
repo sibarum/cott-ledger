@@ -12,12 +12,17 @@ public record Rational(BigInteger num, BigInteger den) implements Comparable<Rat
         if (den.signum() == 0) {
             throw new ArithmeticException("zero denominator");
         }
-        BigInteger g = num.gcd(den);
-        if (den.signum() < 0) {
-            g = g.negate();
+        // Most are whole, and have nothing to take out.
+        if (!den.equals(BigInteger.ONE)) {
+            BigInteger g = num.gcd(den);
+            if (den.signum() < 0) {
+                g = g.negate();
+            }
+            if (!g.equals(BigInteger.ONE)) {
+                num = num.divide(g);
+                den = den.divide(g);
+            }
         }
-        num = num.divide(g);
-        den = den.divide(g);
     }
 
     public static Rational of(long n) {
@@ -29,6 +34,9 @@ public record Rational(BigInteger num, BigInteger den) implements Comparable<Rat
     }
 
     Rational plus(Rational o) {
+        if (den.equals(BigInteger.ONE) && o.den.equals(BigInteger.ONE)) {
+            return new Rational(num.add(o.num), BigInteger.ONE);
+        }
         return new Rational(num.multiply(o.den).add(o.num.multiply(den)), den.multiply(o.den));
     }
 
