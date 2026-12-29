@@ -19,6 +19,7 @@ import java.util.TreeSet;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /**
  * The reading in which laws belong to values. A value is <em>ordinary</em> until something shows that it is not, and the laws of arithmetic are
@@ -463,9 +464,9 @@ public final class Ordinary {
             return known;
         }
         try {
-            Turns.Base is = turns.asBase(id).orElse(null);
+            Turns.Base is = base(id);
             for (int other = 0; is == null && ledger.entry(id) instanceof Entry.Unknown && other < ledger.size(); other++) {
-                is = find(other) == find(id) ? turns.asBase(other).orElse(null) : null;
+                is = find(other) == find(id) ? base(other) : null;
             }
             Places.Place turned = is == null ? null : Places.of(is.turn().times(Rational.of(2)));
             Interval size = turned == null || is.size().isZero() ? null
@@ -479,6 +480,12 @@ public final class Ordinary {
                 Interval root = Powers.power(Interval.of(value(a.value()).number(), Places.BITS), Interval.of(value(a.number()).number(), Places.BITS));
                 out = root == null ? null : new Places.Place(root, Interval.of(Rational.ZERO, Places.BITS));
             }
+            if (out == null && ledger.entry(id) instanceof Entry.Acted a && isPower(id) && value(a.number()) != null && value(a.number()).isNumber()) {
+                // The power of a number above zero is above zero.
+                Interval base = real(value(a.value()));
+                Interval root = base == null ? null : Powers.power(base, Interval.of(value(a.number()).number(), Places.BITS));
+                out = root == null ? null : new Places.Place(root, Interval.of(Rational.ZERO, Places.BITS));
+            }
             if (out != null) {
                 places.put(id, out);
             }
@@ -488,13 +495,19 @@ public final class Ordinary {
         }
     }
 
+    /** A number by its size and turn, or {@code null}. A power of -1 may be too small a part of a turn for {@link Turns}. */
+    private Turns.Base base(int id) {
+        Turns.Base is = turns.asBase(id).orElse(null);
+        if (is != null || !(ledger.entry(id) instanceof Entry.Acted a) || !isPower(id) || !value(a.number()).isNumber()
+                || !value(a.value()).isNumber() || !value(a.value()).number().equals(Rational.of(-1))) {
+            return is;
+        }
+        return new Turns.Base(Rational.ONE, 1, value(a.number()).number().times(Rational.of(1, 2)));
+    }
+
     /** Where an unknown is if the lines say it by others of which that is known. */
     private Places.Place solved(int id, List<Poly> lines) {
-        // It is said by those that are known by themselves, if it can be.
-        TreeSet<Integer> open = new TreeSet<>();
-        lines.forEach(p -> open.addAll(p.variables()));
-        open.removeIf(v -> v == id || v < ledger.size() && v >= 0 && turns.asBase(v).isPresent());
-        for (Poly p : new Basis(lines, List.of(List.of(id), List.copyOf(open))).polys()) {
+        for (Poly p : saidBy(id, lines)) {
             if (p.degree(id) == 1) {
                 Places.Place by = place(p.part(id, 1));
                 Places.Place rest = by == null || !by.isSome() ? null : place(p.part(id, 0).scale(Rational.of(-1)));
@@ -503,8 +516,107 @@ public final class Ordinary {
                     return out;
                 }
             }
+            int n = p.degree(id);
+            if (n > 1 && isSaidAboveZero(id) && IntStream.range(1, n).allMatch(k -> p.part(id, k).isZero())) {
+                // Of the numbers with this power only one is above zero.
+                Value of = value(id) == null ? null : value(id).as(p.part(id, 0).scale(Rational.of(-1)), p.part(id, n));
+                Interval root = of == null || real(of) == null ? null : Powers.power(real(of), Interval.of(Rational.of(1, n), Places.BITS));
+                if (root != null) {
+                    return new Places.Place(root, Interval.of(Rational.ZERO, Places.BITS));
+                }
+            }
         }
         return null;
+    }
+
+    /** The lines, with an unknown said by those that are known by themselves, if it can be. */
+    private List<Poly> saidBy(int id, List<Poly> lines) {
+        TreeSet<Integer> open = new TreeSet<>();
+        lines.forEach(p -> open.addAll(p.variables()));
+        open.removeIf(v -> v == id || v < ledger.size() && v >= 0 && base(v) != null);
+        return new Basis(lines, List.of(List.of(id), List.copyOf(open))).polys();
+    }
+
+    private boolean isSaidAboveZero(int id) {
+        return ledger.bounds().stream().anyMatch(b -> find(b.high()) == find(id) && value(b.low()) != null && value(b.low()).isNumber()
+                && value(b.low()).number().signum() >= 0);
+    }
+
+    /** Bounds on a value that is certainly a real number, if it is known where it is, or {@code null}. */
+    private Interval real(Value v) {
+        if (v == null || !isReal(v.top()) || !isReal(v.bottom())) {
+            return null;
+        }
+        Places.Place bottom = place(v.bottom());
+        Places.Place is = bottom.isSome() ? place(v.top()).over(bottom) : null;
+        return is == null ? null : is.across();
+    }
+
+    /** Whether it is known where this is, and it is its own mirror image, which has {@code (-1)^(-h)} for {@code (-1)^h}. Being near the real numbers would not do. */
+    private boolean isReal(Poly p) {
+        Map<Integer, Poly> mirrored = new HashMap<>();
+        for (int id : p.variables()) {
+            Places.Place at = place(id);
+            if (at == null) {
+                return false;
+            }
+            Poly by = at.up().equals(Interval.of(Rational.ZERO, Places.BITS)) ? Poly.variable(id) : mirrored(id, p.variables());
+            if (by == null) {
+                return false;
+            }
+            mirrored.put(id, by);
+        }
+        Poly image = Poly.ZERO;
+        for (var term : p.terms().entrySet()) {
+            Poly product = Poly.of(term.getValue());
+            for (var of : term.getKey().entrySet()) {
+                product = product.times(mirrored.get(of.getKey()).power(of.getValue()));
+            }
+            image = image.plus(product);
+        }
+        Poly apart = image.minus(p);
+        return apart.isZero() || Basis.vanishes(apart, zero);
+    }
+
+    /** The mirror image of a power of -1, by another one that is there, or by a power of it, or {@code null}. */
+    private Poly mirrored(int id, Set<Integer> others) {
+        Turns.Base is = base(id);
+        if (is == null || !is.size().equals(Rational.ONE)) {
+            return null;
+        }
+        for (int other : others) {
+            Turns.Base o = base(other);
+            if (o != null && o.size().equals(Rational.ONE) && o.turn().plus(is.turn()).den().equals(BigInteger.ONE)) {
+                return Poly.variable(other);
+            }
+        }
+        // It comes to 1 after so many times.
+        BigInteger times = is.turn().den();
+        return times.compareTo(BigInteger.valueOf(MAX_DEGREE)) > 0 ? null : Poly.variable(id).power(times.intValue() - 1);
+    }
+
+    /** Whether {@code low} is certainly below {@code high}, 1 if so and -1 if it is certainly above. 0 if that is not seen by where they are. */
+    int below(int low, int high) {
+        build();
+        try {
+            Interval a = clash != null || tooLarge != null ? null : real(value(low));
+            Interval b = a == null ? null : real(value(high));
+            return b == null ? 0 : a.high().compareTo(b.low()) < 0 ? 1 : a.low().compareTo(b.high()) > 0 ? -1 : 0;
+        } catch (Algebra.TooLarge e) {
+            return 0;
+        }
+    }
+
+    /** The decimal of what is certainly a real number, if it is known where it is, or {@code null}. */
+    String about(int x) {
+        build();
+        try {
+            Interval is = clash != null || tooLarge != null ? null : real(value(x));
+            BigInteger one = BigInteger.ONE.shiftLeft(Places.BITS);
+            return is == null ? null : Readings.between(new Rational(is.low(), one), new Rational(is.high(), one));
+        } catch (Algebra.TooLarge e) {
+            return null;
+        }
     }
 
     /** Open powers of -1 of which it is known where they are, and for how many halves of a turn that is, from 0 to 2. */
@@ -552,7 +664,7 @@ public final class Ordinary {
         Places.Place top = place(v.top());
         Places.Place bottom = place(v.bottom());
         if (top == null || bottom == null || !bottom.isSome()) {
-            return found;
+            return possible(v, found);
         }
         List<String> real = found.values().stream().filter(s -> !s.endsWith("real")).toList();
         for (String s : real) {
@@ -565,6 +677,35 @@ public final class Ordinary {
             }
         }
         return found;
+    }
+
+    /** Without the numbers that an unknown cannot be, by where the others in its lines are. */
+    private Found possible(Value v, Found found) {
+        Integer id = alone(v);
+        if (id == null) {
+            return found;
+        }
+        List<Poly> about;
+        List<String> out = new ArrayList<>(found.values());
+        try {
+            about = saidBy(id, zero).stream().filter(p -> p.degree(id) > 0 && p.variables().stream().allMatch(o -> o.equals(id) || place(o) != null)).toList();
+        } catch (Algebra.TooLarge e) {
+            return found;
+        }
+        out.removeIf(s -> !s.endsWith("real") && about.stream().anyMatch(p -> isApart(p, id, fraction(s), isShown(s))));
+        return out.isEmpty() || out.size() == found.values().size() ? found : new Found(found.kind(), out, found.where(), found.when());
+    }
+
+    /** Whether {@code p} is certainly not zero with this number for {@code id}, or with any near it if only its first digits are shown. */
+    private boolean isApart(Poly p, int id, Rational r, boolean isShown) {
+        Rational within = isShown ? r.abs().times(Rational.of(1, 10_000_000_000L)) : Rational.ZERO;
+        Places.Place is = new Places.Place(new Interval(Interval.of(r.minus(within), Places.BITS).low(), Interval.of(r.plus(within), Places.BITS).high(), Places.BITS),
+                Interval.of(Rational.ZERO, Places.BITS));
+        Places.Place at = Places.Place.of(Rational.ZERO);
+        for (int k = p.degree(id); k >= 0; k--) {
+            at = at.times(is).plus(place(p.part(id, k)));
+        }
+        return at.isSome();
     }
 
     /** What the entry is a zero of, each once, in {@code it}, or {@code null} if nothing was found. */

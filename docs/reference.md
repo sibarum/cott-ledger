@@ -260,7 +260,12 @@ no ordinary value fits w, so the laws are not used there
   `(-1)^(3/2)` is the opposite of that. `x^2 = 9` allows both roots. `i^2 = -1` does not say which way `i` turns, and `i = (-1)^(1/2)` does.
 
   A number made of roots and powers of `-1` is somewhere (`Places`), and that tells it from others that fit the same polynomial: `(-1)^(1/4) + (-1)^(-1/4)` is
-  `2^(1/2)`. `(-1)^(1/n)` is the zero of `z^n + 1` furthest to the right and not below. This is done for `n` up to 24.
+  `2^(1/2)`. `(-1)^(1/n)` is the zero of `z^n + 1` furthest to the right and not below. For `n` above 24 it is found by
+  the binary digits of `1/n`, each of which is half of the turn before it.
+
+  This goes on through roots and lines. After `d^2 = 17 - 4 ((-1)^(1/4) + (-1)^(-1/4)), d > 0`, `d` is about `3.368`, though `4.760` fits `d^4 = 34 d^2 - 257` as well. That
+  is how far apart two things are that are `1` and `4` away and a quarter of a half turn apart. Without `d > 0` its opposite is left too. If no such polynomial is found there is still a decimal, but only for what is
+  its own mirror image, and so certainly real: `(-1)^(1/100) + (-1)^(-1/100)` has one.
 
   Powers of `-1` that are the same are a whole number of turns apart. So after `(-1)^h = (-1)^(1/3)`, `(h - 1/3)/2` is whole, and with `0 <= h < 2`, `h` is `1/3`.
   If the lines say where `(-1)^h` is, and it is no such part of a turn, `h` has a decimal once only one is left between what it is said to be above and below. It is found by squaring, which doubles a turn.

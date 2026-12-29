@@ -134,6 +134,10 @@ final class Above {
         if (ordinary.clash() != null) {
             return new Told(Answer.of(Set.of()), List.of());
         }
+        int below = ordinary.below(low, high);
+        if (below != 0) {
+            return new Told(Answer.of(Set.of(below > 0)), List.of());
+        }
         try {
             Known known = new Known(low, high);
             for (int id : new int[] {low, high}) {
@@ -304,8 +308,13 @@ final class Above {
 
     /** Two that are not real numbers may still be the same. */
     private Answer<Boolean> differ(int x, int y) {
-        return isBelow(x, x, false).answer().possible().equals(Set.of(true)) || isBelow(y, y, false).answer().possible().equals(Set.of(true))
-                ? Answer.of(Set.of(false)) : Answer.of(EITHER);
+        return isReal(x) || isReal(y) ? Answer.of(Set.of(false)) : Answer.of(EITHER);
+    }
+
+    /** Whether that is certain, and not only if some unknown is real. */
+    private boolean isReal(int x) {
+        Told told = isBelow(x, x, false);
+        return told.real().isEmpty() && told.answer().possible().equals(Set.of(true));
     }
 
     /** Without the numbers that are too high or too low. */

@@ -1142,6 +1142,9 @@ public final class Calculator {
         }
         String about = found.values().size() == 1 && (found.kind() == Ordinary.Kind.TERMS || found.kind() == Ordinary.Kind.ORDERED)
                 ? book.above.about(x) : null;
+        if (about == null && found.kind() == Ordinary.Kind.TERMS && found.values().size() == 1) {
+            about = book.ordinary.about(x);
+        }
         if (about != null && book.names.containsValue(x) && found.values().getFirst().contains("$")) {
             // What is a macro's own is not known outside it.
             return book.name(x) + "  ~  " + about + when;

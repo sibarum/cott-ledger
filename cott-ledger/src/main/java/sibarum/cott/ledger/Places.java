@@ -1,6 +1,7 @@
 package sibarum.cott.ledger;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -82,10 +83,43 @@ final class Places {
 
     private Places() {}
 
-    /** Where {@code (-1)^halves} is, or {@code null} if it is too small a part. */
+    /** {@code (-1)^(1/2^k)}, by {@code k}. */
+    private static final List<Place> HALVED = halved();
+
+    private static List<Place> halved() {
+        List<Place> out = new ArrayList<>();
+        Interval none = Interval.of(Rational.ZERO, BITS);
+        out.add(Place.of(Rational.of(-1)));
+        out.add(new Place(none, Interval.of(Rational.ONE, BITS)));
+        for (int k = 2; k <= BITS; k++) {
+            Place last = out.getLast();
+            Interval across = last.across().plus(Interval.of(Rational.ONE, BITS)).half().root();
+            Interval up = new Place(last.up(), none).over(new Place(across.plus(across), none)).across();
+            out.add(new Place(across, up));
+        }
+        return List.copyOf(out);
+    }
+
+    /** By the binary digits of {@code halves}, each of which is half of the turn before it. */
+    private static Place fine(Rational halves) {
+        BigInteger digits = halves.num().shiftLeft(BITS).divide(halves.den());
+        Place out = Place.of(Rational.ONE);
+        for (int k = 0; k <= BITS; k++) {
+            if (digits.testBit(BITS - k)) {
+                out = out.times(HALVED.get(k));
+            }
+        }
+        // The digits left out turn it by less than four of the last place.
+        BigInteger most = BigInteger.valueOf(4);
+        Interval off = new Interval(most.negate(), most, BITS);
+        return new Place(out.across().plus(off), out.up().plus(off));
+    }
+
+    /** Where {@code (-1)^halves} is. */
     static Place of(Rational halves) {
         if (halves.den().compareTo(BigInteger.valueOf(MAX_PARTS)) > 0) {
-            return null;
+            BigInteger round = halves.den().shiftLeft(1);
+            return fine(new Rational(halves.num().mod(round), halves.den()));
         }
         int n = halves.den().intValue();
         Place first;

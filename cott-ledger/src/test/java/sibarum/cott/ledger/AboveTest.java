@@ -47,6 +47,21 @@ class AboveTest {
         says("no", "2^(1/2) + 3^(1/2) <? 3");
     }
 
+    /** An unknown need not be real, so that it has no order with i does not say that it is not i. */
+    @Test
+    void anUnknownMayBeNoRealNumber() {
+        String open = "not settled: they can be the same or different";
+        says(open, "x =? (-1)^(1/2)");
+        says(open, "x =? (-1)^(1/3)");
+        says(open, "x !=? (-1)^(1/2)");
+        says("", "y & 1");
+        says(open, "y =? 1 + (-1)^(1/2)");
+        says("", "y = 1 + (-1)^(1/2)");
+        // One that is real is not i.
+        says("", "x < 3");
+        says("different", "x =? (-1)^(1/2)");
+    }
+
     @Test
     void severalInARow() {
         says("", "0 < x <= y = z < 1");
