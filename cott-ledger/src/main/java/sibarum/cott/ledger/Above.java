@@ -813,6 +813,29 @@ final class Above {
             return out;
         }
 
+        /**
+         * A square root never points to the left, and neither does any power with an exponent from -1/2 to 1/2: its base is at most half a turn round from 1,
+         * so it is itself at most a quarter turn round. It may be zero, or straight up. Only those in {@code claims} or in a name matter.
+         */
+        private List<Claim> roots(List<Claim> claims, Set<Integer> reals) {
+            Set<Integer> about = new TreeSet<>();
+            claims.forEach(c -> about.addAll(c.fact().over().unknowns()));
+            named.keySet().forEach(key -> key.forEach(t -> about.addAll(t.ordinary().keySet())));
+            squares.keySet().forEach(t -> about.addAll(t.ordinary().keySet()));
+            List<Claim> out = new ArrayList<>();
+            powers.forEach((id, p) -> {
+                if (!p.exponent().isNumber() || p.exponent().ordinary().number().abs().compareTo(Rational.of(1, 2)) > 0) {
+                    return;
+                }
+                Words root = rules.reduce(Words.of(Poly.variable(id)));
+                Words along = root.isNumber() || root.unknowns().stream().noneMatch(about::contains) ? null : along(root, Words.ONE, reals);
+                if (along != null) {
+                    out.add(new Claim(Words.ZERO, along, false));
+                }
+            });
+            return out;
+        }
+
         private boolean isSaidNotZero(Words.Term term) {
             return ledger.differences().stream().filter(d -> of(d.left()) != null && of(d.right()) != null).map(d -> of(d.left()).minus(of(d.right())))
                     .anyMatch(apart -> apart.terms().size() == 1 && apart.terms().containsKey(term));
@@ -1383,6 +1406,9 @@ final class Above {
             Set<Integer> reals = reals(said, more);
             List<Claim> claims = new ArrayList<>(said);
             claims.addAll(faced(reals));
+            if (!powers.isEmpty()) {
+                claims.addAll(roots(claims, reals));
+            }
             List<Fact> facts = new ArrayList<>(claims.stream().map(Claim::fact).toList());
             nothingBeside(said, reals, facts);
             int before = facts.size();

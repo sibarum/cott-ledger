@@ -212,4 +212,31 @@ class SameWayTest {
         says("not settled: which way things face needs the laws", "x &? 1");
         says("different", "x =? 0");
     }
+
+    /** Of two square roots the one meant is never to the left, so nothing has to be said of {@code y}. */
+    @Test
+    void rootsNeverPointLeft() {
+        says("Rejected! Reason: (-1) and y^(1/2) do not face the same way (to ask, write (-1) &? y^(1/2))", "(-1) & y^(1/2)");
+        says("Rejected! Reason: y^(1/2) is not below 0 (to ask, write y^(1/2) <? 0)", "y^(1/2) < 0");
+        says("no", "y^(1/3) &? -1");
+        says("no", "y^(-1/2) &? -1");
+        says("no", "y^(1/2) + z^(1/2) &? -1");
+        c.enter("w = y^(1/2) + 1");
+        says("Rejected! Reason: w is not below 1 (to ask, write w <? 1)", "w < 1");
+    }
+
+    /** It can be zero or straight up, and a greater power can point left. */
+    @Test
+    void rootsCanBeAnyOther() {
+        for (String line : new String[] {"y^(1/2) & 1", "y^(1/2) >= 0", "y^(1/2) !& 1", "y^(1/2) & (-1)^(1/2)", "y^(2/3) & -1", "y^2 & -1"}) {
+            says("", line);
+            c.enter(":clear");
+        }
+        c.enter("y^(1/2) <= 0");
+        says("same", "y^(1/2) =? 0");
+        c.enter(":clear");
+        c.enter("y = -1");
+        says("no", "y^(1/2) &? 1");
+        says("no", "y^(1/2) &? -1");
+    }
 }
