@@ -2245,6 +2245,8 @@ public final class Ordinary {
                     line(out, close(Op.MUL, own[id], own[id + 1]), value(o.product()), id, id + 1, o.product());
                 }
                 case Entry.Acted a when a.join() == Op.MUL && told -> root(out, id, value(a.value()), value(a.number()));
+                // The same for a power below zero, which divides too.
+                case Entry.Acted a when a.join() == Op.MUL -> undone(out, id, a.value(), value(a.number()));
                 default -> { }
             }
         }
@@ -2630,6 +2632,25 @@ public final class Ordinary {
         } else {
             line(out, power, to, id);
         }
+    }
+
+    /** {@code base^(-p/q)}, where only other lines say what it is: its {@code q}th power times {@code base^p} is 1, so {@code base} is not zero. */
+    private void undone(List<Line> out, int id, int of, Value exponent) {
+        Value power = value(id);
+        Value base = value(of);
+        if (power == null || base == null || exponent == null || !exponent.isNumber() || exponent.number().signum() >= 0) {
+            return;
+        }
+        Rational n = exponent.number();
+        BigInteger most = BigInteger.valueOf(MAX_ROOT);
+        if (n.den().compareTo(most) > 0 || n.abs().num().compareTo(most) > 0) {
+            return;
+        }
+        // Zero to any power is zero, and so is that times anything.
+        int p = base.top().isZero() ? 1 : n.abs().num().intValue();
+        int q = base.top().isZero() ? 1 : n.den().intValue();
+        line(out, close(Op.MUL, power.as(power.top().power(q), power.bottom().power(q)), base.as(base.top().power(p), base.bottom().power(p))),
+                Value.of(Poly.ONE), id, of);
     }
 
     private void line(List<Line> out, Value a, Value b, int... about) {

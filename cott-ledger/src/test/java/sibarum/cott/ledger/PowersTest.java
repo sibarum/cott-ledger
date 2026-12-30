@@ -256,4 +256,19 @@ class PowersTest {
         }
         assertTrue(same >= 125, "" + same);
     }
+
+    /** It is one over a power, so it rules out zero for its base as a division does. */
+    @Test
+    void belowZeroNothingFitsZero() {
+        String none = "no ordinary value fits x, so the laws are not used there";
+        for (String line : new String[] {"1/(0*x) = 1/x", "(0*x)^(-1) = x^(-1)", "0^(-1) = x^(-1)", "0^(-3) = x^(-3)", "0^(-1/2) = x^(-1/2)"}) {
+            says(none, line);
+            c.enter(":clear");
+        }
+        c.enter("x = 0");
+        says("no ordinary value fits z, so the laws are not used there", "x^(-1) = z^(-1)");
+        c.enter(":clear");
+        says("", "x^(-1) = z^(-1)");
+        says("same, if x is not 0", "x =? z");
+    }
 }
