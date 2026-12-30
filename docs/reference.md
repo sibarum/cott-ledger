@@ -259,6 +259,7 @@ no ordinary value fits w, so the laws are not used there
   `y = r (-1)^h` and `h` above `-1` and up to `1`, `y^n` is `r^n (-1)^(h n)`. So `((-3)^2)^(1/2)` is `3`, as `9^(1/2)` is, and `((-1)^3)^(1/2)` is `(-1)^(1/2)`, though
   `(-1)^(3/2)` is the opposite of that. `x^2 = 9` allows both roots. `i^2 = -1` does not say which way `i` turns, and `i = (-1)^(1/2)` does.
   So `y^n` with `n` from `-1/2` to `1/2` never points to the left, whatever `y` is: `y^(1/2) < 0` and `y^(1/2) & -1` are rejected. It can still be `0` or straight up.
+  Any `n` between `-1` and `1` limits the turn like that, also in an equation: no ordinary `y` fits `y^(1/2) = -1 - 2 (-1)^(1/2)` or `y^(1/3) = -2`.
 
   A number made of roots and powers of `-1` is somewhere (`Places`), and that tells it from others that fit the same polynomial: `(-1)^(1/4) + (-1)^(-1/4)` is
   `2^(1/2)`. `(-1)^(1/n)` is the zero of `z^n + 1` furthest to the right and not below. For `n` above 24 it is found by

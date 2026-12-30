@@ -1554,9 +1554,89 @@ public final class Ordinary {
                 }
             }
             if (!settle() && !more) {
-                return true;
+                Set<Integer> far = turnedTooFar();
+                if (far.isEmpty()) {
+                    return true;
+                }
+                blame(far);
+                return lost() == before && stuck();
             }
         }
+    }
+
+    /**
+     * The unknowns in the base of a power that the lines put where no such power is. A base is at most half a turn round from 1, so with an exponent
+     * {@code n} between -1 and 1 its power is at most {@code n} times that, and from -1/2 to 1/2 it does not point to the left, nor does a sum of these.
+     */
+    private Set<Integer> turnedTooFar() {
+        Map<Integer, Rational> all = new TreeMap<>();
+        for (int id = 0; id < ledger.size(); id++) {
+            if (isPower(id) && ledger.entry(id) instanceof Entry.Acted a && value(a.number()).isNumber()
+                    && value(a.number()).number().abs().compareTo(Rational.ONE) < 0 && !unknowns(a.value()).isEmpty()) {
+                all.put(id, value(a.number()).number().abs());
+            }
+        }
+        if (all.isEmpty()) {
+            return Set.of();
+        }
+        // Where things are was found with other lines, and may be found with others again.
+        places.clear();
+        Set<Integer> out = new TreeSet<>();
+        try {
+            for (var power : all.entrySet()) {
+                Places.Place at = at(power.getKey());
+                if (at != null && at.isPast(Places.of(power.getValue()))) {
+                    out.addAll(unknowns(((Entry.Acted) ledger.entry(power.getKey())).value()));
+                    return out;
+                }
+            }
+            all.values().removeIf(n -> n.compareTo(Rational.of(1, 2)) > 0);
+            for (Poly p : zero) {
+                Set<Integer> roots = cannotBeLeft(p, all.keySet());
+                if (!roots.isEmpty()) {
+                    roots.forEach(id -> out.addAll(unknowns(((Entry.Acted) ledger.entry(id)).value())));
+                    return out;
+                }
+            }
+            return out;
+        } catch (Algebra.TooLarge e) {
+            return Set.of();
+        } finally {
+            if (!out.isEmpty()) {
+                places.clear();
+            }
+        }
+    }
+
+    /** Those of {@code roots} that are in {@code p}, if it cannot be zero since they and all that is with them point to one side. */
+    private Set<Integer> cannotBeLeft(Poly p, Set<Integer> roots) {
+        Set<Integer> out = new TreeSet<>();
+        Interval rest = Interval.of(Rational.ZERO, Places.BITS);
+        int side = 0;
+        for (var term : p.terms().entrySet()) {
+            int id = term.getKey().size() == 1 && term.getKey().values().iterator().next() == 1 ? term.getKey().keySet().iterator().next() : -1;
+            if (id >= 0 && roots.contains(id)) {
+                int sign = term.getValue().signum();
+                if (side == -sign) {
+                    return Set.of();
+                }
+                side = sign;
+                out.add(id);
+            } else if (id < 0 || !isUpOrDown(id)) {
+                Places.Place is = place(new Poly(Map.of(term.getKey(), term.getValue())));
+                if (is == null) {
+                    return Set.of();
+                }
+                rest = rest.plus(is.across());
+            }
+        }
+        return side > 0 && rest.low().signum() > 0 || side < 0 && rest.high().signum() < 0 ? out : Set.of();
+    }
+
+    /** Whether its square is a number below zero, whichever of the two it is. */
+    private boolean isUpOrDown(int id) {
+        Poly square = new Basis(zero).reduce(Poly.variable(id).power(2));
+        return square.isNumber() && !square.isZero() && square.number().signum() < 0;
     }
 
     /** Goes up whenever more is given up. */

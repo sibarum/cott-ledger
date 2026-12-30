@@ -271,4 +271,29 @@ class PowersTest {
         says("", "x^(-1) = z^(-1)");
         says("same, if x is not 0", "x =? z");
     }
+
+    /** The base is at most half a turn round, so no power below the first gets past its part of that, and no sum of square roots points left. */
+    @Test
+    void turnedTooFar() {
+        for (String line : new String[] {"y^(1/2) = -1 - 2 (-1)^(1/2)", "2 (-1)^(1/2) + y^(1/2) = -1", "y^(1/2) = (-1)^(2/3)", "y^(1/3) = (-1)^(1/2)",
+                "y^(1/3) = -2", "y^(2/3) = -2", "y^(-1/2) = -1 - (-1)^(1/2)", "i^2 = -1, y^(1/2) = -1 - 2 i"}) {
+            says("no ordinary value fits y, so the laws are not used there", line);
+            c.enter(":clear");
+        }
+        says("no ordinary value fits y, z, so the laws are not used there", "y^(1/2) + z^(1/2) = -1");
+        c.enter(":clear");
+        c.enter("y = -3 + 4 (-1)^(1/2)");
+        says("Rejected! Reason: this cannot hold together with what was said before", "y^(1/2) = -1 - 2 (-1)^(1/2)");
+        says("", "y^(1/2) = 1 + 2 (-1)^(1/2)");
+    }
+
+    @Test
+    void turnedAsFarAsItCan() {
+        for (String line : new String[] {"y^(1/2) = 1 - 2 (-1)^(1/2)", "y^(1/2) = (-1)^(1/2)", "y^(1/3) = (-1)^(1/3)", "y^(2/3) = (-1)^(2/3)",
+                "y^(2/3) = -1 + 2 (-1)^(1/2)", "y^(-1/2) = -(-1)^(1/2)", "y^(3/2) = -1", "y^(1/2) + z^(1/2) = 1", "y^(1/2) - z^(1/2) = -1", "y^(1/2) + x = -1",
+                "i^2 = -1, y^(1/2) = i", "i^2 = -1, y^(1/2) = 1 - 2 i"}) {
+            says("", line);
+            c.enter(":clear");
+        }
+    }
 }

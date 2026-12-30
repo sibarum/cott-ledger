@@ -63,6 +63,14 @@ final class Places {
             return new Interval(digits.shiftLeft(BITS + 1 - n), digits.add(BigInteger.ONE).shiftLeft(BITS + 1 - n), BITS);
         }
 
+        /** Whether it is certainly turned further than {@code most}, either way round. That is less than half a turn. */
+        boolean isPast(Place most) {
+            boolean left = times(new Place(most.across, most.up.negate())).up.low().signum() > 0;
+            boolean right = times(most).up.high().signum() < 0;
+            // Near the numbers below zero it may be on either side of them, and is past it on both.
+            return up.low().signum() > 0 ? left : up.high().signum() < 0 ? right : across.high().signum() < 0 && left && right;
+        }
+
         /** Whether it can be zero, and is not far from it. */
         boolean isNone() {
             return isNone(across) && isNone(up);
