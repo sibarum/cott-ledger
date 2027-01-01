@@ -280,7 +280,13 @@ final class Basis {
     }
 
     private Map<Integer, Integer> lead(Poly p) {
-        return p.terms().keySet().stream().max(order).orElseThrow();
+        Map<Integer, Integer> out = null;
+        for (Map<Integer, Integer> m : p.terms().keySet()) {
+            if (out == null || order.compare(m, out) > 0) {
+                out = m;
+            }
+        }
+        return java.util.Objects.requireNonNull(out);
     }
 
     private void step(int terms) {
@@ -291,7 +297,12 @@ final class Basis {
     }
 
     private static boolean divides(Map<Integer, Integer> a, Map<Integer, Integer> b) {
-        return a.entrySet().stream().allMatch(e -> b.getOrDefault(e.getKey(), 0) >= e.getValue());
+        for (var e : a.entrySet()) {
+            if (b.getOrDefault(e.getKey(), 0) < e.getValue()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Map<Integer, Integer> over(Map<Integer, Integer> a, Map<Integer, Integer> b) {

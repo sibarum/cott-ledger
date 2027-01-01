@@ -1600,24 +1600,28 @@ final class Above {
         int n = facts.size();
         int m = rows.size() + 1;
         // The last row says that what is above zero is taken once in all, and one more below them is what is still missing.
-        // All are whole numbers over one that they share, which is the last pivot, so that no fraction is ever reduced.
-        BigInteger shared = BigInteger.ONE;
-        for (Fact f : facts) {
-            for (Rational c : f.over().terms().values()) {
-                shared = shared.multiply(c.den()).divide(shared.gcd(c.den()));
-            }
-        }
-        BigInteger scale = shared;
+        // All are whole numbers over one that they share, which is the last pivot, so that no fraction is ever reduced. Each fact is first made
+        // whole by itself, which changes how often it is taken but not which are.
         BigInteger[][] table = new BigInteger[m + 1][n + 1];
         for (BigInteger[] row : table) {
             java.util.Arrays.fill(row, BigInteger.ZERO);
         }
         for (int j = 0; j < n; j++) {
             int column = j;
-            facts.get(j).over().terms().forEach((t, c) -> table[rows.get(t)][column] = c.num().multiply(scale.divide(c.den())));
+            Map<Words.Term, Rational> terms = facts.get(j).over().terms();
+            BigInteger den = BigInteger.ONE;
+            BigInteger num = BigInteger.ZERO;
+            for (Rational c : terms.values()) {
+                den = den.multiply(c.den()).divide(den.gcd(c.den()));
+                num = num.gcd(c.num());
+            }
+            // A strict one is also counted in the last row, which has nothing to share.
+            BigInteger scale = den;
+            BigInteger shared = facts.get(j).strict() ? BigInteger.ONE : num;
+            terms.forEach((t, c) -> table[rows.get(t)][column] = c.num().multiply(scale.divide(c.den())).divide(shared));
             table[m - 1][j] = facts.get(j).strict() ? scale : BigInteger.ZERO;
         }
-        table[m - 1][n] = scale;
+        table[m - 1][n] = BigInteger.ONE;
         for (int j = 0; j <= n; j++) {
             for (int i = 0; i < m; i++) {
                 table[m][j] = table[m][j].add(table[i][j]);

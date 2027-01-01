@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -85,6 +86,14 @@ public final class Calculator {
             "$Calculus(x = x, D = D, J = J, v = v): D x - x D = 1, D J = 1, J D x = x, D v = 0, v != 0",
             "$Pi(p = pi): $Calculus(), r (1 + x^2) = 1, (1 + x^2) r = 1, r x = x r, u x = u, u v = 1, p = 4 u J r v");
 
+    /** What those come to. They say nothing until they are used, so every book can have the same. */
+    private static final Map<String, Typed.Macro> BUILT_IN_READ = new LinkedHashMap<>();
+
+    static {
+        Ledger aside = new Ledger();
+        BUILT_IN.forEach(text -> Typed.read(text, aside, new HashMap<>(), BUILT_IN_READ, new HashMap<>(), new HashSet<>(), new Turns(aside)));
+    }
+
     private final List<String> said = new ArrayList<>();
     /** Those of the lines said that are rules, and maybe some that were taken back. */
     private final Set<String> rules = new HashSet<>();
@@ -121,7 +130,7 @@ public final class Calculator {
         }
 
         Book() {
-            BUILT_IN.forEach(this::read);
+            macros.putAll(BUILT_IN_READ);
         }
 
         Typed.Line read(String text) {
@@ -239,8 +248,6 @@ public final class Calculator {
         }
         try {
             Book book = book();
-            Set<String> newBefore = laws ? book.notOrdinary(Ordinary.Kind.NEW) : Set.of();
-            Set<String> orderedBefore = laws ? book.notOrdinary(Ordinary.Kind.ORDERED) : Set.of();
             Typed.Line typed = book.read(line);
             if (typed.defines()) {
                 said.add(line);
@@ -266,7 +273,7 @@ public final class Calculator {
             if (asks > 0 && asks < typed.items().size()) {
                 return "cannot read that: some of it asks and some of it says";
             }
-            return asks > 0 ? further(book, ask(book, typed.items(), () -> asked(line)), typed.items()) : say(book, typed, line, newBefore, orderedBefore);
+            return asks > 0 ? further(book, ask(book, typed.items(), () -> asked(line)), typed.items()) : say(book, typed, line);
         } catch (Typed.Unreadable e) {
             return "cannot read that: " + e.getMessage();
         }
@@ -322,7 +329,7 @@ public final class Calculator {
         return String.join("\n", out);
     }
 
-    private String say(Book book, Typed.Line typed, String line, Set<String> newBefore, Set<String> orderedBefore) {
+    private String say(Book book, Typed.Line typed, String line) {
         book.say(typed.items());
         // Lines that make two numbers one do so with or without laws, but laws can find more of them.
         String clash = laws ? book.ordinary.clash() : book.noLaws.clash();
@@ -346,14 +353,16 @@ public final class Calculator {
         if (clash != null) {
             return REJECTED + reason(line, clash);
         }
-        said.add(line);
         if (!laws) {
+            said.add(line);
             return "";
         }
+        Book before = book();
+        said.add(line);
         Set<String> isNew = book.notOrdinary(Ordinary.Kind.NEW);
-        isNew.removeAll(newBefore);
+        isNew.removeAll(before.notOrdinary(Ordinary.Kind.NEW));
         Set<String> ordered = book.notOrdinary(Ordinary.Kind.ORDERED);
-        ordered.removeAll(orderedBefore);
+        ordered.removeAll(before.notOrdinary(Ordinary.Kind.ORDERED));
         List<String> out = new ArrayList<>();
         if (!ordered.isEmpty()) {
             out.add("no ordinary value fits " + String.join(", ", ordered) + ", so the order of * may matter there");

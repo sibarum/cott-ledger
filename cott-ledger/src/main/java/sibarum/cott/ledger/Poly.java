@@ -61,7 +61,9 @@ record Poly(Map<Map<Integer, Integer>, Rational> terms) {
     }
 
     Poly minus(Poly o) {
-        return plus(o.scale(Rational.of(-1)));
+        Map<Map<Integer, Integer>, Rational> out = new HashMap<>(terms);
+        o.terms.forEach((m, c) -> add(out, m, c.negate()));
+        return new Poly(out);
     }
 
     Poly scale(Rational r) {

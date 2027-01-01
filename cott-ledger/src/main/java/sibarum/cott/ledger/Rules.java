@@ -444,7 +444,12 @@ final class Rules {
     }
 
     private static boolean divides(Map<Integer, Integer> a, Map<Integer, Integer> b) {
-        return a.entrySet().stream().allMatch(e -> b.getOrDefault(e.getKey(), 0) >= e.getValue());
+        for (var e : a.entrySet()) {
+            if (b.getOrDefault(e.getKey(), 0) < e.getValue()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Map<Integer, Integer> over(Map<Integer, Integer> a, Map<Integer, Integer> b) {

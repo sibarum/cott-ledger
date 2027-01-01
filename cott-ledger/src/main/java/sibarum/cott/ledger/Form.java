@@ -17,8 +17,14 @@ record Form(Map<List<Integer>, Rational> terms) {
     static final Form ONE = of(Rational.ONE);
 
     Form {
-        terms = Map.copyOf(terms.entrySet().stream().filter(e -> !e.getValue().isZero())
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+        for (Rational c : terms.values()) {
+            if (c.isZero()) {
+                terms = new java.util.HashMap<>(terms);
+                terms.values().removeIf(Rational::isZero);
+                break;
+            }
+        }
+        terms = Map.copyOf(terms);
     }
 
     static Form of(Rational r) {
@@ -54,7 +60,7 @@ record Form(Map<List<Integer>, Rational> terms) {
     }
 
     boolean isRational() {
-        return terms.keySet().stream().allMatch(List::isEmpty);
+        return terms.isEmpty() || terms.size() == 1 && terms.containsKey(List.<Integer>of());
     }
 
     Rational constant() {

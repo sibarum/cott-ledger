@@ -604,13 +604,14 @@ private Meaning power(Form base, Form exponent) {
     // ---- products ----
 
     Form times(Form a, Form b) {
-        Form out = Form.ZERO;
+        Map<List<Integer>, Rational> out = new HashMap<>();
         for (var x : a.terms().entrySet()) {
             for (var y : b.terms().entrySet()) {
-                out = out.plus(product(x.getKey(), y.getKey()).scale(x.getValue().times(y.getValue())));
+                Rational c = x.getValue().times(y.getValue());
+                product(x.getKey(), y.getKey()).terms().forEach((k, v) -> out.merge(k, v.times(c), Rational::plus));
             }
         }
-        return out;
+        return new Form(out);
     }
 
     private Form product(List<Integer> a, List<Integer> b) {

@@ -34,14 +34,17 @@ public record Rational(BigInteger num, BigInteger den) implements Comparable<Rat
     }
 
     Rational plus(Rational o) {
-        if (den.equals(BigInteger.ONE) && o.den.equals(BigInteger.ONE)) {
-            return new Rational(num.add(o.num), BigInteger.ONE);
+        if (den.equals(o.den)) {
+            return new Rational(num.add(o.num), den);
         }
         return new Rational(num.multiply(o.den).add(o.num.multiply(den)), den.multiply(o.den));
     }
 
     Rational minus(Rational o) {
-        return plus(o.negate());
+        if (den.equals(o.den)) {
+            return new Rational(num.subtract(o.num), den);
+        }
+        return new Rational(num.multiply(o.den).subtract(o.num.multiply(den)), den.multiply(o.den));
     }
 
     Rational times(Rational o) {

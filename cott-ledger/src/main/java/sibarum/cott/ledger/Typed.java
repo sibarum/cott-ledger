@@ -126,6 +126,10 @@ final class Typed {
     /** More things than this in one line, with every macro written out, are not read. */
     private static final int MAX_ITEMS = 1000;
 
+    private static final java.util.regex.Pattern ONE_NAME = java.util.regex.Pattern.compile("[\\p{L}][\\p{L}\\p{Nd}_]*");
+    private static final java.util.regex.Pattern DIGITS = java.util.regex.Pattern.compile("[0-9.]+");
+    private static final java.util.regex.Pattern IS_NUMBER = java.util.regex.Pattern.compile("[0-9]+(\\.[0-9]+)?|\\.[0-9]+");
+
     private static final char MACRO = '$';
     private static final char DIFFERS = '!';
     private static final char ASK_SAME = '~';
@@ -223,7 +227,7 @@ final class Typed {
                     i++;
                 }
                 String number = text.substring(from, i);
-                if (!number.matches("[0-9]+(\\.[0-9]+)?|\\.[0-9]+")) {
+                if (!IS_NUMBER.matcher(number).matches()) {
                     throw new Unreadable("'" + number + "' is not a number");
                 }
                 out.add(new Token(NUMBER, number, from));
@@ -533,7 +537,7 @@ final class Typed {
             } else {
                 // Beside a number, another would run into it.
                 boolean beside = k > from && tokens.get(k - 1).kind() == NUMBER && t.at() == tokens.get(k - 1).at() + tokens.get(k - 1).text().length();
-                boolean one = is.text().matches("[\\p{L}][\\p{L}\\p{Nd}_]*") || is.text().matches("[0-9.]+") && !beside;
+                boolean one = ONE_NAME.matcher(is.text()).matches() || DIGITS.matcher(is.text()).matches() && !beside;
                 out.append(one ? is.text() : "(" + is.text() + ")");
             }
             out.append(text, end, tokens.get(k + 1).at());
