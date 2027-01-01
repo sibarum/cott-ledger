@@ -206,6 +206,11 @@ public int power(int base, int exponent) {
         return entries.size();
     }
 
+    /** How many of them there are. Neither is ever taken back. */
+    int definitionsAndEquations() {
+        return definitions.size() + equations.size();
+    }
+
     public List<Settlement> settlements() {
         return List.copyOf(settlements);
     }

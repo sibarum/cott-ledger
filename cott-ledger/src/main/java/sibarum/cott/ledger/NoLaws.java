@@ -208,13 +208,7 @@ public final class NoLaws {
     // ---- building ----
 
     private int definitions() {
-        int out = ledger.equations().size();
-        for (int id = 0; id < ledger.size(); id++) {
-            if (ledger.entry(id) instanceof Entry.Unknown && ledger.definition(id).isPresent()) {
-                out++;
-            }
-        }
-        return out;
+        return ledger.definitionsAndEquations();
     }
 
     private void build() {

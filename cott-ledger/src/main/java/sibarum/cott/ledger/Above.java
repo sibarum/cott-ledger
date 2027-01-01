@@ -1600,26 +1600,35 @@ final class Above {
         int n = facts.size();
         int m = rows.size() + 1;
         // The last row says that what is above zero is taken once in all, and one more below them is what is still missing.
-        Rational[][] table = new Rational[m + 1][n + 1];
-        for (Rational[] row : table) {
-            java.util.Arrays.fill(row, Rational.ZERO);
+        // All are whole numbers over one that they share, which is the last pivot, so that no fraction is ever reduced.
+        BigInteger shared = BigInteger.ONE;
+        for (Fact f : facts) {
+            for (Rational c : f.over().terms().values()) {
+                shared = shared.multiply(c.den()).divide(shared.gcd(c.den()));
+            }
+        }
+        BigInteger scale = shared;
+        BigInteger[][] table = new BigInteger[m + 1][n + 1];
+        for (BigInteger[] row : table) {
+            java.util.Arrays.fill(row, BigInteger.ZERO);
         }
         for (int j = 0; j < n; j++) {
             int column = j;
-            facts.get(j).over().terms().forEach((t, c) -> table[rows.get(t)][column] = c);
-            table[m - 1][j] = facts.get(j).strict() ? Rational.ONE : Rational.ZERO;
+            facts.get(j).over().terms().forEach((t, c) -> table[rows.get(t)][column] = c.num().multiply(scale.divide(c.den())));
+            table[m - 1][j] = facts.get(j).strict() ? scale : BigInteger.ZERO;
         }
-        table[m - 1][n] = Rational.ONE;
+        table[m - 1][n] = scale;
         for (int j = 0; j <= n; j++) {
             for (int i = 0; i < m; i++) {
-                table[m][j] = table[m][j].plus(table[i][j]);
+                table[m][j] = table[m][j].add(table[i][j]);
             }
         }
         int[] basis = new int[m];
         for (int i = 0; i < m; i++) {
             basis[i] = n + i;
         }
-        for (int turn = 0; !table[m][n].isZero(); turn++) {
+        BigInteger last = BigInteger.ONE;
+        for (int turn = 0; table[m][n].signum() != 0; turn++) {
             if (turn > MAX_TURNS) {
                 throw new Algebra.TooLarge("there is too much to compare");
             }
@@ -1631,32 +1640,32 @@ final class Above {
                 return false;
             }
             int out = -1;
-            Rational least = null;
             for (int i = 0; i < m; i++) {
                 if (table[i][in].signum() > 0) {
-                    Rational r = table[i][n].over(table[i][in]);
-                    int c = least == null ? -1 : r.compareTo(least);
+                    int c = out < 0 ? -1 : table[i][n].multiply(table[out][in]).compareTo(table[out][n].multiply(table[i][in]));
                     if (c < 0 || c == 0 && basis[i] < basis[out]) {
                         out = i;
-                        least = r;
                     }
                 }
             }
             // What is missing cannot fall for ever, so there is always a row.
-            Rational by = table[out][in];
-            for (int j = 0; j <= n; j++) {
-                table[out][j] = table[out][j].over(by);
-            }
+            BigInteger[] pivot = table[out];
+            BigInteger by = pivot[in];
             for (int i = 0; i <= m; i++) {
-                Rational c = table[i][in];
-                if (i != out && !c.isZero()) {
+                if (i != out) {
+                    BigInteger[] row = table[i];
+                    BigInteger c = row[in];
                     for (int j = 0; j <= n; j++) {
-                        if (!table[out][j].isZero()) {
-                            table[i][j] = table[i][j].minus(table[out][j].times(c));
+                        BigInteger to = row[j].signum() == 0 ? BigInteger.ZERO : row[j].multiply(by);
+                        if (c.signum() != 0 && pivot[j].signum() != 0) {
+                            to = to.subtract(pivot[j].multiply(c));
                         }
+                        // It always goes in: these are all determinants.
+                        row[j] = to.signum() == 0 || last.equals(BigInteger.ONE) ? to : to.divide(last);
                     }
                 }
             }
+            last = by;
             basis[out] = in;
         }
         return true;

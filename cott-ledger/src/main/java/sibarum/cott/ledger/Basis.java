@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,25 @@ final class Basis {
     /** Two that share something in front. {@code at} is when they were found, and of two that come equally early the older is first. */
     private record Two(Led a, Led b, Map<Integer, Integer> both, int at) {}
 
+    /** Everything that a basis depends on. The order of the polynomials only decides how much work it takes. */
+    private record Asked(List<Poly> polys, List<List<Integer>> first) {}
+
+    /** What was found, and how much was written down for it, which counts towards what may still be. */
+    private record Found(List<Led> all, int steps) {}
+
+    /** How many are kept, those asked for last. */
+    private static final int MAX_KEPT = 512;
+
+    /** What was found before, as in {@link Rules}. What is too large to work out is not kept. */
+    private static final Map<Asked, Found> KEPT = new LinkedHashMap<>(16, 0.75f, true) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Asked, Found> eldest) {
+            return size() > MAX_KEPT;
+        }
+    };
+
     private final Comparator<Map<Integer, Integer>> order;
     private List<Led> all = new ArrayList<>();
     private int steps;
@@ -42,7 +62,21 @@ final class Basis {
         first.forEach(rest::removeAll);
         blocks.add(List.copyOf(rest));
         this.order = order(blocks);
+        Asked asked = new Asked(List.copyOf(polys), first.stream().map(List::copyOf).toList());
+        Found before;
+        synchronized (KEPT) {
+            before = KEPT.get(asked);
+        }
+        if (before != null) {
+            all = before.all();
+            steps = before.steps();
+            return;
+        }
         find(polys);
+        all = List.copyOf(all);
+        synchronized (KEPT) {
+            KEPT.put(asked, new Found(all, steps));
+        }
     }
 
     Basis(Collection<Poly> polys) {
